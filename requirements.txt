@@ -3,7 +3,7 @@
 #   docker build -t x . && docker run --rm --entrypoint pip x freeze | sort
 # The output must match this file exactly.
 anyio==4.16.0
-av==18.1.0
+av==18.1.1
 certifi==2026.10.18
 click==8.5.0
 ctranslate2==4.8.2
