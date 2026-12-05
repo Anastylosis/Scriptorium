@@ -39,7 +39,6 @@ def main(argv=None):
     # Started before the tag setup and any model pull so the page is
     # reachable while those are still running.
     history = History(cfg.watch.state_dir)
-    history.load()
     status.serve(store, ring, control, cfg.server.host, cfg.server.port,
                  history=history)
     log.info("status page on http://%s:%d", cfg.server.host, cfg.server.port)
@@ -51,6 +50,9 @@ def main(argv=None):
     except Exception as e:
         log.error("startup failed: %s", e)
         return 1
+    # After bootstrap: folder mode creates STATE_DIR there, and loading first
+    # left the first run with nowhere to write.
+    history.load()
     store.update(status="idle", scene=None, stage=None)
     try:
         return worker.run()
