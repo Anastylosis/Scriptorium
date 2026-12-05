@@ -174,12 +174,26 @@ class Worker:
                           targets=resolved)
 
         cache = {}
-        produced = tuple(self.produce(local, scene, src, t, cache, duration)
+        produced = tuple(self._attempt(local, scene, src, t, cache, duration)
                          for t in wanted)
         result = outcomes.Scene(targets=produced,
                                 wrote=tuple(sorted(self._written)))
         log.info("  %s", result.summary())
         return result
+
+    def _attempt(self, local, scene, src, target, cache, duration):
+        # One target raising must not take the files earlier targets wrote
+        # out of the result: they still need registering, and the ledger
+        # still needs to hear about them.
+        before = len(self._written)
+        try:
+            return self.produce(local, scene, src, target, cache, duration)
+        except Exception as e:
+            lang = src if target == tags.AUTO else target
+            log.error("  %s FAILED: %s: %s", lang, type(e).__name__, e)
+            return outcomes.Target(lang, outcomes.ERROR,
+                                   f"{type(e).__name__}: {e}",
+                                   new_caption=len(self._written) > before)
 
     def produce(self, local, scene, src, target, cache, duration):
         cfg = self.cfg
