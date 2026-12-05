@@ -143,7 +143,7 @@ class Client:
             {"id": scene_id},
         )
         scene = data.get("findScene")
-        return scene["tags"] if scene else []
+        return scene["tags"] if scene else None
 
     def set_scene_tags(self, scene_id, tag_ids):
         self.execute(

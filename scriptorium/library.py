@@ -124,13 +124,15 @@ class StashLibrary:
 
         The scene's tags are re-read first: sceneUpdate replaces the whole
         list, and the poll-time snapshot can be an hour old on a long scene,
-        so writing it back would clobber anything added meanwhile.
+        so writing it back would clobber anything added meanwhile. A re-read
+        that fails is left to fail: the request tag stays and the next poll
+        finds the files already written.
         """
         handled = {t["id"] for t in scene["tags"] if t["id"] in self.plan.requests}
-        try:
-            current = self.client.scene_tags(scene["id"]) or scene["tags"]
-        except Exception:
-            current = scene["tags"]
+        current = self.client.scene_tags(scene["id"])
+        if current is None:
+            log.info("  scene %s is gone from Stash, nothing to tag", scene["id"])
+            return
         keep = [t["id"] for t in current if t["id"] not in handled]
         keep.append(self.done_id if result.ok else self.failed_id)
         self.client.set_scene_tags(scene["id"], sorted(set(keep)))

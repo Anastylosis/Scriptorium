@@ -218,3 +218,28 @@ def test_unrelated_tags_added_mid_run_are_preserved():
     assert "42" in written
     assert plan.failed_id in written
     assert plan.done_id not in written
+
+
+def test_a_failed_re_read_never_writes_the_poll_time_tags():
+    client, plan = plan_for(["subs:en"])
+    w = worker_with(plan, client)
+    en = next(iter(plan.requests))
+    scene = {"id": "5", "tags": [{"id": en, "name": "subs:en"}]}
+
+    def down(scene_id):
+        raise RuntimeError("stash is down")
+
+    client.scene_tags = down
+    with pytest.raises(RuntimeError):
+        w.library.finish(scene, outcomes.Scene())
+    assert client.updates == []
+
+
+def test_a_scene_deleted_mid_run_is_left_alone():
+    client, plan = plan_for(["subs:en"])
+    w = worker_with(plan, client)
+    en = next(iter(plan.requests))
+    client.scene_tags = lambda scene_id: None
+    w.library.finish({"id": "5", "tags": [{"id": en, "name": "subs:en"}]},
+                     outcomes.Scene())
+    assert client.updates == []
