@@ -38,3 +38,30 @@ def test_a_raising_target_keeps_the_earlier_ones_result(tmp_path):
     assert result.wrote == (tmp_path / "clip.ja.srt",)
     assert result.needs_scan
     assert not result.ok
+
+
+def test_ollama_that_came_up_late_is_asked_again_before_translating(tmp_path):
+    from scriptorium import config, status
+    from scriptorium.worker import Worker
+
+    class Late:
+        def __init__(self):
+            self.asked = 0
+
+        def ready(self):
+            self.asked += 1
+            return self.asked > 1
+
+        def translate(self, cues, src, dst, on_progress=None):
+            return [(s, e, "x") for s, e, _ in cues]
+
+    w = Worker(config.from_env({"OLLAMA_URL": "http://o"}), status.Store(),
+               client=object())
+    w.ollama = Late()
+    w._llm_ready = w.ollama.ready()
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"")
+    cues, _, _ = w._via_llm(video, {"captions": []}, "ja", "en",
+                            {"ja": [(1.0, 2.0, "ネコ")]}, 60.0)
+    assert w.ollama.asked == 2
+    assert cues == [(1.0, 2.0, "x")]

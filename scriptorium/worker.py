@@ -83,6 +83,7 @@ class Worker:
         self.ollama = Ollama(cfg.ollama)
         # Destinations already produced for the scene in hand; see write().
         self._written = set()
+        self._llm_ready = True
 
     # -- setup ------------------------------------------------------------
 
@@ -116,7 +117,8 @@ class Worker:
                         "configuration.", self.cfg.model.device)
 
         if self.cfg.ollama.url:
-            if not self.ollama.ready():
+            self._llm_ready = self.ollama.ready()
+            if not self._llm_ready:
                 log.warning("WARNING: LLM translation unavailable — targets that "
                             "need it will be skipped, but transcription still works")
         else:
@@ -388,6 +390,10 @@ class Worker:
             return None, salvage_new, (
                 outcomes.UNSUPPORTED,
                 f"{cfg.model.name} cannot translate and OLLAMA_URL is unset")
+        # Ollama may have come up after we did; ready() is also what pulls
+        # the model, and without it every translation is a 404.
+        if not self._llm_ready:
+            self._llm_ready = self.ollama.ready()
         self.store.update(stage=f"translating {src} → {lang} (llm)", position=0.0)
 
         def on_progress(done, total):
