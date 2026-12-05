@@ -133,6 +133,7 @@ class Worker:
         self.store.update(position=position)
 
     def process_scene(self, scene):
+        self._written = set()
         files = scene.get("files") or []
         if not files:
             log.info("scene %s: no file attached, skipping", scene["id"])
@@ -173,7 +174,6 @@ class Worker:
                           targets=resolved)
 
         cache = {}
-        self._written = set()
         produced = tuple(self.produce(local, scene, src, t, cache, duration)
                          for t in wanted)
         result = outcomes.Scene(targets=produced,
@@ -213,11 +213,12 @@ class Worker:
         # read off the disk we just wrote to, that would be always.
         if cfg.run.regenerate != "always":
             mine = {subtitles.dest_for(local, lang, f) for f in formats}
-            covered = captions.existing_file(local, scene, lang)
-            if covered is not None and covered not in mine:
-                log.info("  %s already covers %s, skipping", covered.name, lang)
-                return outcomes.Target(lang, outcomes.SKIPPED,
-                                       f"covered by {covered.name}")
+            for f in formats:
+                covered = captions.existing_file(local, scene, lang, ext=f)
+                if covered is not None and covered not in mine:
+                    log.info("  %s already covers %s, skipping", covered.name, lang)
+                    return outcomes.Target(lang, outcomes.SKIPPED,
+                                           f"covered by {covered.name}")
 
         self.store.update(target=lang, position=0.0)
 
@@ -258,17 +259,17 @@ class Worker:
         if cfg.run.dry_run:
             log.info("  [dry run] would write %s (%d cues)", dest.name, len(cues))
             return outcomes.Target(lang, outcomes.DRY_RUN, f"{len(cues)} cues")
-        self.write(cues, local, src, lang, duration,
-                   mt_model=cfg.ollama.model if route == "llm" else "")
+        wrote = self.write(cues, local, src, lang, duration,
+                           mt_model=cfg.ollama.model if route == "llm" else "")
         # Only a language Stash has not seen before needs a rescan; rewriting
         # a registered caption is served from disk.
-        new = any(not captions.registered(scene, lang, ext=f)
-                  for f in cfg.output.formats)
+        new = any(not captions.registered(scene, lang, ext=f) for f in wrote)
         return outcomes.Target(lang, outcomes.WRITTEN, f"{len(cues)} cues",
                                new_caption=new)
 
     def write(self, cues, local, src, lang, duration, mt_model=""):
-        """Add the generation marker and write every requested format.
+        """Add the generation marker and write every requested format that
+        `should_write` allows; returns the formats written.
 
         The marker is applied here rather than upstream so it can never be
         handed to the translator: translate() only ever sees transcribed cues.
@@ -292,19 +293,26 @@ class Worker:
             template=cfg.annotate.text or subtitles.DEFAULT_TEMPLATE,
         )
         note = prov.as_json(cues=len(cues))
+        wrote = []
         for fmt in cfg.output.formats:
             dest = subtitles.dest_for(local, lang, fmt)
             if dest in self._written:
                 continue
+            # Asked per format: a hand-made .srt beside a missing .vtt is
+            # still hand-made.
+            if not subtitles.should_write(dest, cfg.run.regenerate):
+                continue
             subtitles.write_text(
                 subtitles.render(annotated, fmt=fmt, note=note), dest)
             self._written.add(dest)
+            wrote.append(fmt)
             log.info("  wrote %s (%d cues)", dest.name, len(cues))
             self.store.add_completed(f"{dest.name} — {len(cues)} cues")
             if cfg.annotate.sidecar:
                 subtitles.write_text(prov.as_json(cues=len(cues),
                                                   media=str(local)),
                                      subtitles.sidecar_for(dest))
+        return wrote
 
     def provenance(self, src, dst, mt_model=""):
         return subtitles.Provenance(
@@ -352,14 +360,13 @@ class Worker:
         cues = self._source_cues(local, src, cache)
         # Keep the transcript we just paid for even if the LLM step fails,
         # otherwise minutes of CPU work go in the bin.
-        salvage = subtitles.dest_for(local, src)
         salvage_new = False
         if (cues and not cfg.run.dry_run
-                and subtitles.should_write(salvage, cfg.run.regenerate)
-                and captions.existing_file(local, scene, src) is None):
-            self.write(cues, local, src, src, duration)
+                and not any(captions.existing_file(local, scene, src, ext=f)
+                            for f in cfg.output.formats)):
+            wrote = self.write(cues, local, src, src, duration)
             salvage_new = any(not captions.registered(scene, src, ext=f)
-                              for f in cfg.output.formats)
+                              for f in wrote)
         if not cfg.ollama.url:
             log.info("  cannot produce %s: %s cannot translate and no OLLAMA_URL "
                      "is set. Set OLLAMA_URL, or TRANSLATE_MODEL=large-v3 for "
@@ -378,7 +385,11 @@ class Worker:
             return translated, salvage_new, ("", "")
         except Exception as e:
             log.info("  translation to %s failed: %s", lang, e)
-            log.info("  source transcript kept as %s", salvage.name)
+            kept = [subtitles.dest_for(local, src, f)
+                    for f in cfg.output.formats]
+            kept = [p.name for p in kept if p in self._written]
+            if kept:
+                log.info("  source transcript kept as %s", ", ".join(kept))
             return None, salvage_new, (outcomes.ERROR, f"translation failed: {e}")
 
     # -- loop -------------------------------------------------------------
