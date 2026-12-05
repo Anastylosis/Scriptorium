@@ -1,0 +1,29 @@
+name: Smoke
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    paths:
+      - Dockerfile
+      - requirements.txt
+      - 'scriptorium/**'
+      - scripts/smoke.sh
+      - .github/workflows/smoke.yml
+  workflow_dispatch:
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Transcribe real speech with the built image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: make smoke

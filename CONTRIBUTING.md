@@ -41,3 +41,8 @@ make lint    # ruff check only
 
 Everything runs in a container (`python:3.12-slim`), so a checkout needs
 nothing installed but Docker.
+
+`make smoke` builds the image and runs it on synthesised speech with the
+`tiny` model, checking the subtitle and ledger it leaves behind; the suite
+never loads a model, so this is what covers dependency bumps. Set
+`SMOKE_MODELS` to a directory to reuse the downloaded model between runs.

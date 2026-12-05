@@ -40,6 +40,10 @@ check: lint test ## Lint and test, the same gate CI applies.
 image: ## Build the container image.
 	docker build -t $(IMAGE) .
 
+.PHONY: smoke
+smoke: image ## Transcribe synthesised speech end to end with the tiny model.
+	@scripts/smoke.sh $(IMAGE)
+
 .PHONY: pins
 pins: image ## Verify requirements.txt still matches what the image installs.
 	@docker run --rm --entrypoint pip $(IMAGE) freeze | sort > /tmp/scriptorium-freeze
