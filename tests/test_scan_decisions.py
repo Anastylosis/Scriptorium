@@ -199,3 +199,16 @@ def test_the_scan_is_asked_for_even_when_the_outcome_cannot_be_recorded(monkeypa
     monkeypatch.setattr(Client, "set_scene_tags", boom)
     client = run_once(monkeypatch, scene_with(), written())
     assert client.scans == [["/data"]]
+
+
+def test_the_note_from_poll_now_clears_once_the_poll_has_run(monkeypatch):
+    env = {"RUN_ONCE": "1"}
+    client = Client(scene_with())
+    store = status.Store()
+    store.update(poll_note="polling now")
+    w = Worker(config.from_env(env), store, client=client)
+    w.library.plan = tags.Plan(requests={"t": tags.RequestTag("t", "subs:en", "en")})
+    monkeypatch.setattr(w.library, "refresh_plan", lambda: w.library.plan)
+    monkeypatch.setattr(w, "process_scene", lambda s: outcomes.Scene())
+    w.run()
+    assert store.snapshot()["poll_note"] is None

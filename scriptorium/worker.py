@@ -434,6 +434,7 @@ class Worker:
             try:
                 scenes = self.library.poll()
                 self.publish_requests()
+                self.store.update(poll_note=None)
             except Exception as e:
                 log.error("could not read the library (%s): %s",
                           self.library.label(), e)
