@@ -2,13 +2,14 @@
 
 ## Credentials
 
-The only credential Scriptorium handles is your **Stash API key**, needed when
-authentication is enabled on your Stash instance.
+The credentials Scriptorium handles are your **Stash API key**, needed when
+authentication is enabled on your Stash instance, and the optional
+`LLM_API_KEY` for an OpenAI-compatible translation server.
 
-Pass it as the `STASH_API_KEY` environment variable. It is never written to
-disk, never logged, and never appears on the status page or in `/json`.
+Pass them as the `STASH_API_KEY` and `LLM_API_KEY` environment variables.
+Neither is written to disk, logged, or shown on the status page or in `/json`.
 
-If you keep it in a compose file, remember that file is readable by anyone who
+If you keep them in a compose file, remember that file is readable by anyone who
 can read your compose directory. Docker's `env_file`, or a secret manager if
 you have one, keeps it out of the file you are most likely to paste into a
 forum post when asking for help.
@@ -18,11 +19,11 @@ forum post when asking for help.
 Scriptorium makes outbound requests to:
 
 - **Your Stash instance** (default `http://stash:9999`) — GraphQL only.
-- **Your Ollama instance**, if `OLLAMA_URL` is set — translation only.
+- **Your LLM server** (Ollama or OpenAI-compatible), if `OLLAMA_URL` or `LLM_URL` is set — translation only.
 - **huggingface.co**, once per model, to download the Whisper weights.
 
 Nothing is sent to any analytics service or other third party. Subtitle text
-never leaves your network unless you point `OLLAMA_URL` at something remote.
+never leaves your network unless you point the LLM URL at something remote.
 
 ## The status page
 

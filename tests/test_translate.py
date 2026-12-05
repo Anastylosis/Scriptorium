@@ -1,4 +1,6 @@
 import json
+import logging
+import urllib.error
 
 import pytest
 
@@ -160,3 +162,163 @@ def test_unknown_language_code_falls_back_to_the_code():
     client, calls = make(["1. a\n2. b\n3. c"], TRANSLATE_MODE="lines")
     client.translate(CUES, "en", "qq")
     assert "qq" in calls[0]
+
+
+class FakeResp:
+    def __init__(self, payload):
+        self.raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+
+    def read(self):
+        return self.raw
+
+    def __iter__(self):
+        return iter(self.raw.splitlines())
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def wire(monkeypatch, reply):
+    """Capture every Request urlopen sees; `reply` is a payload or a callable."""
+    sent = []
+
+    def urlopen(req, timeout=None):
+        sent.append(req)
+        r = reply(req) if callable(reply) else reply
+        return FakeResp(r)
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    return sent
+
+
+def client_for(**env):
+    return Ollama(config.from_env(env).ollama)
+
+
+OPENAI = {"LLM_API": "openai", "LLM_URL": "http://llm:8080", "LLM_MODEL": "m"}
+REPLY = {"choices": [{"message": {"content": "hola"}}]}
+
+
+def test_default_api_is_ollama_and_request_is_unchanged(monkeypatch):
+    sent = wire(monkeypatch, {"message": {"content": "hola"}})
+    c = client_for(OLLAMA_URL="http://ollama:11434", OLLAMA_MODEL="q",
+                   LLM_API_KEY="k")
+    assert c.chat("hi", json_format=True) == "hola"
+    req = sent[0]
+    assert req.full_url == "http://ollama:11434/api/chat"
+    assert json.loads(req.data) == {
+        "model": "q", "messages": [{"role": "user", "content": "hi"}],
+        "stream": False, "options": {"temperature": 0.2}, "format": "json"}
+    assert not req.has_header("Authorization")
+
+
+def test_openai_chat_url_body_and_reply(monkeypatch):
+    sent = wire(monkeypatch, REPLY)
+    assert client_for(**OPENAI).chat("hi") == "hola"
+    req = sent[0]
+    assert req.full_url == "http://llm:8080/v1/chat/completions"
+    assert req.get_method() == "POST"
+    assert json.loads(req.data) == {
+        "model": "m", "messages": [{"role": "user", "content": "hi"}],
+        "temperature": 0.2, "stream": False}
+    assert req.get_header("Content-type") == "application/json"
+
+
+@pytest.mark.parametrize("url", ["http://llm:8080/v1", "http://llm:8080/v1/"])
+def test_openai_v1_suffix_is_not_doubled(monkeypatch, url):
+    sent = wire(monkeypatch, REPLY)
+    client_for(**{**OPENAI, "LLM_URL": url}).chat("hi")
+    assert sent[0].full_url == "http://llm:8080/v1/chat/completions"
+
+
+def test_bearer_header_only_with_a_key(monkeypatch):
+    sent = wire(monkeypatch, REPLY)
+    client_for(**OPENAI).chat("hi")
+    client_for(**OPENAI, LLM_API_KEY="sk-1").chat("hi")
+    assert not sent[0].has_header("Authorization")
+    assert sent[1].get_header("Authorization") == "Bearer sk-1"
+
+
+def test_openai_json_mode_sets_response_format(monkeypatch):
+    sent = wire(monkeypatch, REPLY)
+    c = client_for(**OPENAI)
+    c.chat("hi", json_format=True)
+    c.chat("hi")
+    assert json.loads(sent[0].data)["response_format"] == {"type": "json_object"}
+    assert "response_format" not in json.loads(sent[1].data)
+
+
+def test_openai_translate_shares_the_batch_logic(monkeypatch):
+    sent = wire(monkeypatch, {"choices": [{"message": {"content": "1. uno\n2. dos\n3. tres"}}]})
+    out = client_for(**OPENAI, TRANSLATE_MODE="lines").translate(CUES, "en", "es")
+    assert [c[2] for c in out] == ["uno", "dos", "tres"]
+    assert len(sent) == 1
+
+
+def test_resolve_mode_applies_in_openai_mode(monkeypatch):
+    sent = wire(monkeypatch, REPLY)
+    client_for(**{**OPENAI, "LLM_MODEL": "translategemma-4b"}).translate(
+        CUES[:1], "en", "es")
+    assert "response_format" not in json.loads(sent[0].data)
+    sent.clear()
+    client_for(**OPENAI).translate(CUES[:1], "en", "es")
+    assert "response_format" in json.loads(sent[0].data)
+
+
+def test_openai_ready_never_posts_and_checks_the_model(monkeypatch, caplog):
+    sent = wire(monkeypatch, {"data": [{"id": "m"}]})
+    assert client_for(**OPENAI).ready() is True
+    assert [r.full_url for r in sent] == ["http://llm:8080/v1/models"]
+    assert sent[0].data is None
+
+    sent.clear()
+    with caplog.at_level(logging.WARNING):
+        assert client_for(**{**OPENAI, "LLM_MODEL": "other"}).ready() is True
+    assert "other" in caplog.text
+    assert all(r.data is None for r in sent)
+
+
+def test_openai_ready_tolerates_an_unparseable_list(monkeypatch):
+    wire(monkeypatch, b"not json")
+    assert client_for(**OPENAI).ready() is True
+
+
+def test_openai_ready_false_when_unreachable(monkeypatch):
+    def boom(req, timeout=None):
+        raise urllib.error.URLError("refused")
+
+    monkeypatch.setattr("urllib.request.urlopen", boom)
+    assert client_for(**OPENAI).ready() is False
+
+
+def test_api_key_never_reaches_logs_or_errors(monkeypatch, caplog):
+    def boom(req, timeout=None):
+        raise urllib.error.URLError(f"failed with {req.get_header('Authorization')}")
+
+    monkeypatch.setattr("urllib.request.urlopen", boom)
+    c = client_for(**OPENAI, LLM_API_KEY="sk-secret")
+    with caplog.at_level(logging.DEBUG):
+        assert c.ready() is False
+        with pytest.raises(TranslateError) as exc:
+            c.translate(CUES, "en", "es")
+    assert "sk-secret" not in caplog.text
+    assert "sk-secret" not in str(exc.value)
+    assert "sk-secret" not in repr(c.cfg)
+
+
+def test_llm_url_and_model_take_precedence_over_ollama_ones():
+    cfg = config.from_env({"OLLAMA_URL": "http://a", "OLLAMA_MODEL": "a",
+                           "LLM_URL": "http://b/", "LLM_MODEL": "b"}).ollama
+    assert (cfg.url, cfg.model) == ("http://b", "b")
+    cfg = config.from_env({"OLLAMA_URL": "http://a", "OLLAMA_MODEL": "a"}).ollama
+    assert (cfg.url, cfg.model) == ("http://a", "a")
+
+
+def test_llm_api_is_validated_case_insensitively():
+    assert config.from_env({"LLM_API": "OpenAI"}).ollama.api == "openai"
+    assert config.from_env({}).ollama.api == "ollama"
+    with pytest.raises(config.ConfigError, match="LLM_API"):
+        config.from_env({"LLM_API": "anthropic"})

@@ -25,6 +25,9 @@ def test_empty_environment_yields_working_defaults():
     ("FAILED_TAG", ("tags", "failed"), "failed"),
     ("OLLAMA_MODEL", ("ollama", "model"), "qwen3:8b"),
     ("TRANSLATE_MODE", ("ollama", "mode"), "json"),
+    ("LLM_API_KEY", ("ollama", "api_key"), "sk-x"),
+    ("LLM_MODEL", ("ollama", "model"), "m"),
+    ("LLM_URL", ("ollama", "url"), "http://llm:8080"),
     ("HTTP_HOST", ("server", "host"), "127.0.0.1"),
     ("STATE_DIR", ("watch", "state_dir"), "/var/lib/scriptorium"),
 ])

@@ -1,4 +1,4 @@
-"""Ollama translation, used when Whisper cannot reach the target language.
+"""LLM translation (Ollama or an OpenAI-compatible server), used when Whisper cannot reach the target language.
 
 Takes and returns plain cue tuples; timings are never altered.
 """
@@ -31,14 +31,41 @@ class Ollama:
     def __init__(self, cfg):
         self.cfg = cfg
 
-    def _post(self, path, body, timeout=1800):
-        req = urllib.request.Request(
-            f"{self.cfg.url}{path}", data=json.dumps(body).encode(),
-            headers={"Content-Type": "application/json"},
-        )
-        return urllib.request.urlopen(req, timeout=timeout)
+    def _openai(self):
+        return self.cfg.api == "openai"
+
+    def _openai_url(self, path):
+        base = self.cfg.url.removesuffix("/v1")
+        return f"{base}/v1{path}"
+
+    def _request(self, url, body=None):
+        headers = {"Content-Type": "application/json"}
+        if self._openai() and self.cfg.api_key:
+            headers["Authorization"] = f"Bearer {self.cfg.api_key}"
+        data = json.dumps(body).encode() if body is not None else None
+        return urllib.request.Request(url, data=data, headers=headers)
+
+    def _open(self, url, body=None, timeout=1800):
+        try:
+            return urllib.request.urlopen(self._request(url, body), timeout=timeout)
+        except Exception as e:
+            key = self.cfg.api_key
+            if key and key in str(e):
+                raise TranslateError(str(e).replace(key, "***")) from None
+            raise
 
     def chat(self, prompt, json_format=False):
+        if self._openai():
+            body = {
+                "model": self.cfg.model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.2,
+                "stream": False,
+            }
+            if json_format:
+                body["response_format"] = {"type": "json_object"}
+            with self._open(self._openai_url("/chat/completions"), body) as r:
+                return json.loads(r.read().decode())["choices"][0]["message"]["content"]
         body = {
             "model": self.cfg.model,
             "messages": [{"role": "user", "content": prompt}],
@@ -47,15 +74,39 @@ class Ollama:
         }
         if json_format:
             body["format"] = "json"
-        with self._post("/api/chat", body) as r:
+        with self._open(f"{self.cfg.url}/api/chat", body) as r:
             return json.loads(r.read().decode())["message"]["content"]
 
     def ready(self) -> bool:
-        """Check Ollama is up and the model present, pulling it if not."""
         if not self.cfg.url:
             return False
+        if self._openai():
+            return self._ready_openai()
+        return self._ready_ollama()
+
+    def _ready_openai(self) -> bool:
         try:
-            with urllib.request.urlopen(f"{self.cfg.url}/api/tags", timeout=30) as r:
+            with self._open(self._openai_url("/models"), timeout=30) as r:
+                raw = r.read().decode()
+        except Exception as e:
+            log.info("LLM server unreachable at %s: %s", self.cfg.url, e)
+            return False
+        try:
+            have = {m["id"] for m in json.loads(raw)["data"]}
+        except Exception:
+            have = None
+        if have is not None and self.cfg.model not in have:
+            log.warning("model %s is not in the server's model list; "
+                        "continuing, many servers use whatever is loaded",
+                        self.cfg.model)
+        else:
+            log.info("LLM server ready at %s", self.cfg.url)
+        return True
+
+    def _ready_ollama(self) -> bool:
+        """Check Ollama is up and the model present, pulling it if not."""
+        try:
+            with self._open(f"{self.cfg.url}/api/tags", timeout=30) as r:
                 have = {m["name"] for m in json.loads(r.read().decode()).get("models", [])}
         except Exception as e:
             log.info("Ollama unreachable at %s: %s", self.cfg.url, e)
@@ -70,7 +121,8 @@ class Ollama:
 
         log.info("pulling %s — this runs once and may take a while", self.cfg.model)
         try:
-            with self._post("/api/pull", {"model": self.cfg.model, "stream": True}) as r:
+            with self._open(f"{self.cfg.url}/api/pull",
+                            {"model": self.cfg.model, "stream": True}) as r:
                 last = 0
                 for raw in r:
                     if not raw.strip():

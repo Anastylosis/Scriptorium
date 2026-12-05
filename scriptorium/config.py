@@ -66,6 +66,14 @@ def _translate_mode(env):
     return raw
 
 
+def _llm_api(env):
+    raw = _get(env, "LLM_API", "ollama").lower()
+    if raw not in LLM_APIS:
+        raise ConfigError(
+            f"LLM_API must be one of {', '.join(LLM_APIS)}, got {raw!r}")
+    return raw
+
+
 def _float(env, name, default):
     raw = _get(env, name, None)
     if raw is None:
@@ -170,6 +178,9 @@ class OllamaCfg:
     batch: int = 20
     pull: bool = True
     mode: str = "auto"
+    api: str = "ollama"
+    # repr=False keeps the key out of any logged or dumped config.
+    api_key: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True)
@@ -232,6 +243,7 @@ class Config:
 
 
 TRANSLATE_MODES = ("auto", "json", "lines")
+LLM_APIS = ("ollama", "openai")
 ANNOTATE_MODES = ("none", "start", "end")
 OUTPUT_FORMATS = ("srt", "vtt")
 
@@ -312,11 +324,14 @@ def _build(env) -> Config:
             failed=_get(env, "FAILED_TAG", "subs:failed"),
         ),
         ollama=OllamaCfg(
-            url=_get(env, "OLLAMA_URL", "").rstrip("/"),
-            model=_get(env, "OLLAMA_MODEL", "translategemma:4b"),
+            url=_get(env, "LLM_URL", _get(env, "OLLAMA_URL", "")).rstrip("/"),
+            model=_get(env, "LLM_MODEL",
+                       _get(env, "OLLAMA_MODEL", "translategemma:4b")),
             batch=_batch(env),
             pull=_bool(env, "OLLAMA_PULL", True),
             mode=_translate_mode(env),
+            api=_llm_api(env),
+            api_key=_get(env, "LLM_API_KEY", ""),
         ),
         annotate=AnnotateCfg(
             mode=_get(env, "ANNOTATE", "end").lower(),

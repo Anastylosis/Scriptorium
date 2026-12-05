@@ -40,7 +40,11 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 |---|---|---|
 | `OLLAMA_URL` | unset | e.g. `http://ollama:11434`. Unset means no LLM translation |
 | `OLLAMA_MODEL` | `translategemma:4b` | See [Which model](translation.md#which-model) |
-| `OLLAMA_PULL` | `1` | Auto-pull the model at startup |
+| `OLLAMA_PULL` | `1` | Auto-pull the model at startup. Ollama mode only |
+| `LLM_API` | `ollama` | `ollama` or `openai` (an OpenAI-compatible server: llama.cpp, LM Studio, vLLM). See [OpenAI-compatible servers](translation.md#openai-compatible-servers) |
+| `LLM_URL` | unset | Neutral name for `OLLAMA_URL`; takes precedence when set |
+| `LLM_MODEL` | unset | Neutral name for `OLLAMA_MODEL`; takes precedence when set |
+| `LLM_API_KEY` | unset | Sent as a bearer token in `openai` mode only. Never logged or shown on the status page |
 | `TRANSLATE_MODE` | `auto` | `json`, `lines`, or auto-detect from model name |
 | `OLLAMA_BATCH` | `20` | Subtitle lines per translation request |
 

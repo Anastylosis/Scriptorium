@@ -34,6 +34,26 @@ as it goes.
 The worker reaches Ollama as `http://ollama:11434` over the compose network,
 so the example publishes no port: Ollama's API has no authentication.
 
+## OpenAI-compatible servers
+
+Any server that speaks the OpenAI chat API can stand in for Ollama: llama.cpp's
+`llama-server`, LM Studio, vLLM and others.
+
+```yaml
+environment:
+  LLM_API: openai
+  LLM_URL: http://host.docker.internal:8080   # llama-server default port
+  LLM_MODEL: qwen3-8b                         # LM Studio listens on 1234 by default
+  # LLM_API_KEY: ...                          # only if the server wants one
+```
+
+`LLM_URL` and `LLM_MODEL` take precedence over `OLLAMA_URL` and `OLLAMA_MODEL`
+when set; a trailing `/v1` on the URL is fine. The worker posts to
+`/v1/chat/completions`. At startup it only checks that `/v1/models` answers: it
+never pulls a model, and a name missing from the list is a warning, since many
+servers answer with whatever is loaded. `OLLAMA_PULL` is ignored. Batching,
+`TRANSLATE_MODE` and the per-line fallback work as described below.
+
 ## Which model
 
 | Model | Size | Notes |
