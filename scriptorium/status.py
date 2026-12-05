@@ -325,7 +325,7 @@ def render(store, ring, paused=False):
     )
 
 
-def make_handler(store, ring, control):
+def make_handler(store, ring, control, history=None):
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code, payload, ctype):
             self.send_response(code)
@@ -343,6 +343,9 @@ def make_handler(store, ring, control):
                 snap = store.snapshot()
                 snap["paused"] = control.paused
                 self._send(200, json.dumps(snap, default=str).encode(), "application/json")
+            elif path == "/history":
+                entries = history.recent() if history else []
+                self._send(200, json.dumps(entries).encode(), "application/json")
             else:
                 self.send_error(404)
 
@@ -380,7 +383,8 @@ def make_handler(store, ring, control):
     return Handler
 
 
-def serve(store, ring, control, host, port):
-    srv = ThreadingHTTPServer((host, port), make_handler(store, ring, control))
+def serve(store, ring, control, host, port, history=None):
+    srv = ThreadingHTTPServer((host, port),
+                              make_handler(store, ring, control, history))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

@@ -27,6 +27,14 @@ marks of the file rather than trusting the first 30 seconds — intros and music
 fool the built-in detection constantly. A file of five minutes or less is
 sampled from the start.
 
+The detected language picks the output filename and the route for every
+target, so a wrong guess is expensive. `MIN_LANG_CONFIDENCE` (0 to 1, off by
+default) sets a floor: below it the scene fails with `language detection too
+uncertain: en at 27% (MIN_LANG_CONFIDENCE=0.5)` and nothing is transcribed or
+written. The floor applies to every scene. A file with no speech tends to
+score low, so with a floor set such files end failed rather than as "no
+speech".
+
 Audio is decoded in-process through PyAV, which faster-whisper already depends
 on, so the image ships no `ffmpeg` binary and writes no temporary wav files. If
 you hit a container PyAV cannot open, an `ffmpeg` on `PATH` is used instead —
@@ -135,6 +143,13 @@ output should not claim one. The image tag says which build it is.
 
 `http://<host>:8088/json` returns the same state as JSON if you'd rather
 poll it from somewhere else.
+
+`http://<host>:8088/history` returns the last 100 finished scenes as JSON,
+newest first, each with `at`, `id`, `title`, `path`, `ok` and `summary`. They
+are also appended to `history.jsonl` in `STATE_DIR` (trimmed to 1000 lines at
+startup), so they survive a restart. Where that directory does not exist or
+is not writable, as is common in Stash mode, the history is kept in memory
+only and the startup log says so. Nothing is recorded in `DRY_RUN`.
 
 Nothing to install — it's the Python standard library, running in a thread
 alongside the worker. It comes up before the model download, so you can watch

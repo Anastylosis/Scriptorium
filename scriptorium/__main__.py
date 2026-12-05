@@ -3,6 +3,7 @@ import signal
 import sys
 
 from . import config, logsetup, privileges, status
+from .history import History
 from .worker import Control, Worker
 
 log = logging.getLogger(__name__)
@@ -37,10 +38,13 @@ def main(argv=None):
 
     # Started before the tag setup and any model pull so the page is
     # reachable while those are still running.
-    status.serve(store, ring, control, cfg.server.host, cfg.server.port)
+    history = History(cfg.watch.state_dir)
+    history.load()
+    status.serve(store, ring, control, cfg.server.host, cfg.server.port,
+                 history=history)
     log.info("status page on http://%s:%d", cfg.server.host, cfg.server.port)
 
-    worker = Worker(cfg, store, control)
+    worker = Worker(cfg, store, control, history=history)
     log.info("scriptorium starting — %s", worker.library.label())
     try:
         worker.bootstrap()

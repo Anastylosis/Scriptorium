@@ -28,7 +28,8 @@ never leaves your network unless you point the LLM URL at something remote.
 ## The status page
 
 The page on port 8088 is **unauthenticated**. It exposes scene titles, file
-paths and the log, and its `POST` endpoints can start a poll or pause the
+paths, the log and the recent history of finished scenes (`/history`, also kept
+in `history.jsonl` in `STATE_DIR`), and its `POST` endpoints can start a poll or pause the
 worker.
 
 - Cross-site `POST` requests are rejected, so a page you visit in a browser

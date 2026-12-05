@@ -21,6 +21,14 @@ If the subtitle was written by [folder mode](folder-mode.md), Stash has not
 been asked to scan at all: run the library in [Stash mode](stash-mode.md)
 instead.
 
+## Why is this scene tagged failed?
+
+The reason per language is in the `summary` of the scene's entry at
+`http://<host>:8088/history`, and in `history.jsonl` in `STATE_DIR` if you
+mount one. The log shown on the status page only holds the last 200 lines and
+is gone after a restart. A scene that failed with `language detection too
+uncertain` was stopped by `MIN_LANG_CONFIDENCE`; lower it or set it to 0.
+
 ## `Stash HTTP 401`
 
 Authentication is on. Generate an API key in Settings → Security and set

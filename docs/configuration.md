@@ -16,6 +16,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 | `POLL_SECONDS` | `120` | Queue poll interval |
 | `REGENERATE` | `never` | `never`, `if-ours`, `always` — see [Regenerating](generated-subtitles.md#regenerating) |
 | `OVERWRITE` | `0` | Older spelling; `1` means `REGENERATE=always`. Ignored when `REGENERATE` is set |
+| `MIN_LANG_CONFIDENCE` | `0` | A number from 0 to 1. A scene whose detected language scores below it ends as failed instead of being transcribed. `0` is off. See [How it works](how-it-works.md#routing) |
 | `REUSE_TRANSCRIPT` | `1` | Translate from an existing transcript instead of re-transcribing |
 | `HTTP_HOST` | `0.0.0.0` | Status page bind address — see [SECURITY.md](../SECURITY.md#the-status-page) |
 | `HTTP_PORT` | `8088` | Status page port |
@@ -84,7 +85,7 @@ Named at startup and ignored in folder mode.
 |---|---|---|
 | `WATCH_DIRS` | unset | Directories to watch, comma-separated. Setting it is what turns folder mode on. Leave `STASH_URL` unset |
 | `WATCH_LANGS` | `auto` | What a video with no `subs.<lang>` marker near it asks for |
-| `STATE_DIR` | `/state` | Where folder mode keeps its ledger |
+| `STATE_DIR` | `/state` | Where folder mode keeps its ledger. Both modes also keep `history.jsonl` here when the directory exists and is writable |
 | `WATCH_MIN_AGE` | `60` | Seconds a file must be untouched before it is picked up |
 | `WATCH_RETRY_FAILED` | `0` | Retry files that failed on an earlier run |
 | `WATCH_EXTENSIONS` | `mp4,mkv,m4v,mov,avi,webm,wmv,flv,ts,mpg,mpeg` | Video extensions to look for |

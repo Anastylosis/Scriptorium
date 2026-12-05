@@ -10,6 +10,7 @@ from collections import Counter
 from . import __version__, captions, langs, outcomes, subtitles, tags
 from .asr import Models, whisper_translates
 from .audio import probe_duration
+from .history import History
 from .library import open_library
 from .translate import Ollama
 
@@ -72,9 +73,11 @@ class Control:
 
 
 class Worker:
-    def __init__(self, cfg, store, control=None, client=None, library=None):
+    def __init__(self, cfg, store, control=None, client=None, library=None,
+                 history=None):
         self.cfg = cfg
         self.store = store
+        self.history = history or History(None)
         self.control = control or Control()
         # Where the work comes from: a Stash library, or a watched folder.
         # Everything below process_scene is the same either way.
@@ -163,6 +166,12 @@ class Worker:
         src, prob = self.models.detect_language(local, duration)
         log.info("  source language: %s (%.0f%% confident), %.0f min",
                  src, prob * 100, duration / 60)
+        floor = self.cfg.run.min_lang_confidence
+        if prob < floor:
+            reason = (f"language detection too uncertain: {src} at {prob:.0%} "
+                      f"(MIN_LANG_CONFIDENCE={floor:g})")
+            log.error("  FAILED: %s", reason)
+            return outcomes.failed(reason)
         # `auto` is a request, not a language. Until the detector has run the
         # page can only name the request; after it, it should say what is
         # actually being produced, and the language in hand is matched against
@@ -463,6 +472,7 @@ class Worker:
                     result = self.process_scene(scene)
                 except Exception as e:
                     log.error("  FAILED: %s: %s", type(e).__name__, e)
+                    result = outcomes.failed(f"{type(e).__name__}: {e}")
                     self.store.add_completed(
                         f"FAILED scene {scene['id']}: {type(e).__name__}")
                 except BaseException:
@@ -474,6 +484,7 @@ class Worker:
                     raise
                 if cfg.run.dry_run:
                     continue
+                self.history.record(scene, result)
                 parent = self.library.parent_of(scene)
                 remaining[parent] -= 1
                 # Queued first: the file is on disk whether or not the outcome

@@ -112,6 +112,13 @@ def _list(env, name, default):
     return [p.strip() for p in raw.split(",") if p.strip()]
 
 
+def _confidence(env):
+    v = _float(env, "MIN_LANG_CONFIDENCE", 0.0)
+    if not 0.0 <= v <= 1.0:
+        raise ConfigError(f"MIN_LANG_CONFIDENCE must be between 0 and 1, got {v:g}")
+    return v
+
+
 REGENERATE_MODES = ("never", "if-ours", "always")
 
 
@@ -230,6 +237,8 @@ class RunCfg:
     # Translate from an existing transcript in the spoken language instead
     # of running Whisper over the audio again.
     reuse_transcript: bool = True
+    # Language detections below this end the scene as failed; 0 is off.
+    min_lang_confidence: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -368,6 +377,7 @@ def _build(env) -> Config:
             dry_run=_bool(env, "DRY_RUN", False),
             regenerate=_regenerate(env),
             reuse_transcript=_bool(env, "REUSE_TRANSCRIPT", True),
+            min_lang_confidence=_confidence(env),
         ),
         server=ServerCfg(
             host=_get(env, "HTTP_HOST", "0.0.0.0"),
