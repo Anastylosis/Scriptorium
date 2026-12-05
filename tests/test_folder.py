@@ -134,6 +134,13 @@ def test_a_file_still_being_copied_in_is_left_alone(tmp_path):
     assert lib.poll() == []
 
 
+def test_a_video_dated_in_the_future_is_not_stuck_settling(tmp_path):
+    clip = video(tmp_path / "clip.mkv")
+    future = time.time() + 3600
+    os.utime(clip, (future, future))
+    assert list(targets(library(tmp_path))) == ["clip.mkv"]
+
+
 # -- what is already on disk ----------------------------------------------
 
 def test_sibling_subtitles_are_reported_the_way_stash_reports_captions(tmp_path):
@@ -226,6 +233,16 @@ def test_an_unreadable_ledger_is_not_a_reason_to_refuse_to_start(tmp_path):
     state = tmp_path / ".state"
     state.mkdir()
     (state / "ledger.json").write_text("{not json")
+    video(tmp_path / "clip.mkv")
+    assert len(library(tmp_path).poll()) == 1
+
+
+@pytest.mark.parametrize("body", ["[]", '"x"', '{"a": 1, "b": []}'])
+def test_a_ledger_of_the_wrong_shape_is_ignored_like_a_corrupt_one(
+        tmp_path, body):
+    state = tmp_path / ".state"
+    state.mkdir()
+    (state / "ledger.json").write_text(body)
     video(tmp_path / "clip.mkv")
     assert len(library(tmp_path).poll()) == 1
 

@@ -115,7 +115,13 @@ class Ledger:
 
     def load(self):
         try:
-            self.entries = json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                self.entries = {k: v for k, v in data.items()
+                                if isinstance(v, dict)}
+            else:
+                log.warning("ignoring ledger %s: not a JSON object", self.path)
+                self.entries = {}
         except FileNotFoundError:
             self.entries = {}
         except (OSError, ValueError) as e:
@@ -293,8 +299,9 @@ class FolderLibrary:
             return None
         # A file still being copied in is not a file yet: half an mkv gives a
         # short transcript, and nothing would ever come back to finish it.
+        # A future mtime (clock skew, restored backup) is not settling.
         age = time.time() - st.st_mtime
-        if age < self.cfg.watch.min_age:
+        if 0 <= age < self.cfg.watch.min_age:
             log.debug("%s changed %ds ago, leaving it to settle", path, age)
             return None
         if self.ledger.handled(path, st.st_size, st.st_mtime, targets,
