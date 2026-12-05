@@ -409,6 +409,15 @@ class Worker:
     # -- loop -------------------------------------------------------------
 
     def run(self):
+        pending_scans = set()
+        try:
+            return self._loop(pending_scans)
+        finally:
+            # A stop arrives as SystemExit, mid-scene if need be: a scene can
+            # take hours. What earlier scenes wrote must still reach Stash.
+            self.library.flush(pending_scans)
+
+    def _loop(self, pending_scans):
         cfg = self.cfg
         poll = cfg.run.poll_seconds
         while not self.control.stopping:
@@ -432,7 +441,6 @@ class Worker:
             self.store.update(queue=len(scenes))
             if scenes:
                 log.info("queue: %d scene(s)", len(scenes))
-            pending_scans = set()
             # How many scenes each directory still has coming. Counted rather
             # than inferred from the path changing between scenes: the sort is
             # an optimisation Stash may refuse, and on an id-sorted queue the
@@ -450,6 +458,13 @@ class Worker:
                     log.error("  FAILED: %s: %s", type(e).__name__, e)
                     self.store.add_completed(
                         f"FAILED scene {scene['id']}: {type(e).__name__}")
+                except BaseException:
+                    # Stopped mid-scene. It keeps its request and is redone,
+                    # but under REGENERATE=never the redo skips these files,
+                    # so this is the only scan they would get.
+                    if self._written:
+                        pending_scans.add(self.library.parent_of(scene))
+                    raise
                 if cfg.run.dry_run:
                     continue
                 parent = self.library.parent_of(scene)

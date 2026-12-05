@@ -1,4 +1,5 @@
 import logging
+import signal
 import sys
 
 from . import config, logsetup, status
@@ -7,8 +8,22 @@ from .worker import Control, Worker
 log = logging.getLogger(__name__)
 
 
+def _stop(signum, frame):
+    # Python is PID 1 in the container, so SIGTERM is otherwise ignored until
+    # docker's SIGKILL. SystemExit unwinds through the worker's `finally`,
+    # which is what registers captions already written. No logging here: the
+    # signal may land while the main thread holds the ring buffer's lock.
+    raise SystemExit(0)
+
+
+def install_stop_handlers():
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
+
+
 def main(argv=None):
     ring = logsetup.configure()
+    install_stop_handlers()
     try:
         cfg = config.from_env()
     except config.ConfigError as e:
@@ -31,7 +46,11 @@ def main(argv=None):
         log.error("startup failed: %s", e)
         return 1
     store.update(status="idle", scene=None, stage=None)
-    return worker.run()
+    try:
+        return worker.run()
+    except SystemExit:
+        log.info("stopped")
+        return 0
 
 
 if __name__ == "__main__":
