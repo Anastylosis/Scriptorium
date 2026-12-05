@@ -103,7 +103,7 @@ class Ollama:
             batch = cues[i:i + batch_size]
             texts = [c[2].replace("\n", " ").strip() for c in batch]
             if mode == "json":
-                lines = self._batch_json(texts, src_name, dst_name, i)
+                lines = self._batch_json(texts, src, dst, src_name, dst_name, i)
             else:
                 lines = self._batch_lines(texts, src, dst, src_name, dst_name, i)
             for (start, end, _), text in zip(batch, lines):
@@ -114,7 +114,7 @@ class Ollama:
             log.info("  translated %d/%d lines", done, len(cues))
         return out
 
-    def _batch_json(self, texts, src_name, dst_name, offset):
+    def _batch_json(self, texts, src, dst, src_name, dst_name, offset):
         prompt = (
             f"Translate these {src_name} subtitle lines into {dst_name}.\n"
             f"They are consecutive lines of one conversation — use that context.\n"
@@ -124,10 +124,23 @@ class Ollama:
         )
         try:
             got = json.loads(self.chat(prompt, json_format=True))
-            return [got.get(str(n), texts[n]) for n in range(len(texts))]
-        except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
-            log.info("  batch at %d: bad JSON, keeping source text", offset)
-            return list(texts)
+        except json.JSONDecodeError:
+            got = None
+        if not isinstance(got, dict):
+            log.info("  batch at %d: reply is not a JSON object, "
+                     "falling back to per-line", offset)
+            got = {}
+        out = []
+        for n, t in enumerate(texts):
+            v = got.get(str(n))
+            if isinstance(v, str) and v.strip():
+                out.append(v.strip())
+            else:
+                if got:
+                    log.info("  batch at %d: no usable line %d, retrying it alone",
+                             offset, n)
+                out.append(self._single(t, src, dst, src_name, dst_name, offset + n))
+        return out
 
     def _batch_lines(self, texts, src, dst, src_name, dst_name, offset):
         prompt = (
@@ -150,15 +163,19 @@ class Ollama:
         # later subtitle. Redo the batch one line at a time instead.
         log.info("  batch at %d: got %d of %d lines, falling back to per-line",
                  offset, len(lines), len(texts))
-        lines = []
-        for t in texts:
-            single = (
-                f"You are a professional {src_name} ({src}) to {dst_name} "
-                f"({dst}) translator. Produce only the {dst_name} "
-                f"translation, without commentary.\n\n{t}"
-            )
-            try:
-                lines.append(self.chat(single).strip().splitlines()[0])
-            except Exception:
-                lines.append(t)
-        return lines
+        return [self._single(t, src, dst, src_name, dst_name, offset + n)
+                for n, t in enumerate(texts)]
+
+    def _single(self, text, src, dst, src_name, dst_name, at):
+        prompt = (
+            f"You are a professional {src_name} ({src}) to {dst_name} "
+            f"({dst}) translator. Produce only the {dst_name} "
+            f"translation, without commentary.\n\n{text}"
+        )
+        try:
+            lines = self.chat(prompt).strip().splitlines()
+        except Exception as e:
+            raise TranslateError(f"line at cue {at}: {e}") from e
+        if not lines or not lines[0].strip():
+            raise TranslateError(f"line at cue {at}: empty reply")
+        return lines[0].strip()

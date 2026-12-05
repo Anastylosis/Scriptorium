@@ -53,13 +53,19 @@ def test_line_count_mismatch_falls_back_to_one_request_per_line():
     assert [c[:2] for c in out] == [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)]
 
 
-def test_per_line_fallback_keeps_source_text_when_a_line_fails():
+def test_per_line_fallback_raises_when_a_line_fails():
     def boom(prompt):
         raise RuntimeError("model died")
 
     client, _ = make(["1. uno", "uno", boom, "tres"], TRANSLATE_MODE="lines")
-    out = client.translate(CUES, "en", "es")
-    assert [c[2] for c in out] == ["uno", "two", "tres"]
+    with pytest.raises(TranslateError, match="cue 1"):
+        client.translate(CUES, "en", "es")
+
+
+def test_per_line_fallback_raises_on_empty_reply():
+    client, _ = make(["1. uno", "uno", "  ", "tres"], TRANSLATE_MODE="lines")
+    with pytest.raises(TranslateError, match="cue 1"):
+        client.translate(CUES, "en", "es")
 
 
 def test_json_mode_maps_by_key():
@@ -68,14 +74,62 @@ def test_json_mode_maps_by_key():
     assert [c[2] for c in client.translate(CUES, "en", "es")] == ["uno", "dos", "tres"]
 
 
-def test_json_mode_keeps_source_text_for_a_missing_key():
-    client, _ = make([json.dumps({"0": "uno", "2": "tres"})], TRANSLATE_MODE="json")
-    assert [c[2] for c in client.translate(CUES, "en", "es")] == ["uno", "two", "tres"]
+def test_json_mode_retries_a_missing_key_alone():
+    client, calls = make([json.dumps({"0": "uno", "2": "tres"}), "dos"],
+                         TRANSLATE_MODE="json")
+    out = client.translate(CUES, "en", "es")
+    assert [c[2] for c in out] == ["uno", "dos", "tres"]
+    assert len(calls) == 2 and calls[1].endswith("two")
 
 
-def test_json_mode_survives_malformed_json():
-    client, _ = make(["not json at all"], TRANSLATE_MODE="json")
-    assert [c[2] for c in client.translate(CUES, "en", "es")] == ["one", "two", "three"]
+@pytest.mark.parametrize("bad", [None, 7, {"x": "y"}, "", "  ", ["a"]])
+def test_json_mode_retries_an_unusable_value_alone(bad):
+    client, calls = make([json.dumps({"0": "uno", "1": bad, "2": "tres"}), "dos"],
+                         TRANSLATE_MODE="json")
+    assert [c[2] for c in client.translate(CUES, "en", "es")] == ["uno", "dos", "tres"]
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("reply", ["not json at all", "[1, 2, 3]", '"str"', "null"])
+def test_json_mode_falls_back_to_per_line_when_reply_is_not_an_object(reply):
+    client, calls = make([reply, "uno", "dos", "tres"], TRANSLATE_MODE="json")
+    out = client.translate(CUES, "en", "es")
+    assert [c[2] for c in out] == ["uno", "dos", "tres"]
+    assert [c[:2] for c in out] == [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)]
+    assert len(calls) == 4
+
+
+def test_json_mode_raises_when_a_single_line_fails():
+    def boom(prompt):
+        raise RuntimeError("model died")
+
+    client, _ = make(["not json", "uno", boom], TRANSLATE_MODE="json")
+    with pytest.raises(TranslateError, match="cue 1"):
+        client.translate(CUES, "en", "es")
+
+
+def test_json_mode_raises_when_a_single_line_is_empty():
+    client, _ = make([json.dumps({"0": "uno", "2": "tres"}), ""],
+                     TRANSLATE_MODE="json")
+    with pytest.raises(TranslateError, match="cue 1"):
+        client.translate(CUES, "en", "es")
+
+
+def test_json_mode_accepts_a_translation_equal_to_the_source():
+    client, calls = make([json.dumps({"0": "one", "1": "dos", "2": "tres"})],
+                         TRANSLATE_MODE="json")
+    assert [c[2] for c in client.translate(CUES, "en", "es")] == ["one", "dos", "tres"]
+    assert len(calls) == 1
+
+
+def test_fallback_error_names_the_absolute_cue_in_later_batches():
+    def boom(prompt):
+        raise RuntimeError("down")
+
+    client, _ = make([json.dumps({"0": "uno", "1": "dos"}), "not json", boom],
+                     TRANSLATE_MODE="json", OLLAMA_BATCH="2")
+    with pytest.raises(TranslateError, match="cue 2"):
+        client.translate(CUES, "en", "es")
 
 
 def test_batches_are_chunked():
