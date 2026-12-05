@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from scriptorium import asr as s
 
 
@@ -159,3 +161,136 @@ def test_clamping_survives_a_dropped_segment_in_between():
                    seg(95.0, 96.0, "also real")])
     assert texts(out) == ["real", "also real"]
     assert out[0][1] == s.MAX_CUE_SECONDS
+
+
+def word(start, end, text):
+    return SimpleNamespace(start=start, end=end, word=text, probability=0.9)
+
+
+def wseg(words, start=None, end=None, text=None, **kw):
+    text = text if text is not None else "".join(w.word for w in words)
+    s_ = seg(words[0].start if start is None else start,
+             words[-1].end if end is None else end, text, **kw)
+    s_.words = words
+    return s_
+
+
+def spoken(text, start, step=0.4, gaps=None):
+    """Space-led words, `step` seconds each, with optional extra pauses."""
+    gaps, out, t = gaps or {}, [], start
+    for i, tok in enumerate(text.split()):
+        t += gaps.get(i, 0)
+        out.append(word(t, t + step, ("" if i == 0 else " ") + tok))
+        t += step
+    return out
+
+
+def test_words_are_ignored_unless_asked_for():
+    w = [word(5.0, 5.5, " hi")]
+    out = s.clean([wseg(w, start=0, end=3, text="hi")])
+    assert out == [(0, 3, "hi")]
+
+
+def test_end_comes_from_the_last_word():
+    w = [word(10.0, 10.5, "Hello"), word(10.5, 11.5, " there")]
+    out = s.clean([wseg(w, start=9.0, end=60.0)], words=True)
+    assert out == [(10.0, 11.5, "Hello there")]
+
+
+def test_word_end_still_floored_and_capped():
+    short = wseg([word(0.0, 0.3, "Hi")])
+    long = wseg([word(10.0, 30.0, "Aaah")])
+    out = s.clean([short, long], words=True)
+    assert out[0][1] == pytest.approx(s.MIN_CUE_SECONDS)
+    assert out[1][1] == 10.0 + s.MAX_CUE_SECONDS
+
+
+def test_segment_without_words_falls_back():
+    out = s.clean([seg(0, 20, "plain")], words=True)
+    assert out == [(0, s.MAX_CUE_SECONDS, "plain")]
+
+
+def test_next_cue_still_trims_previous_word_timed_cue():
+    a = wseg([word(0.0, 5.0, "One")])
+    b = wseg([word(3.0, 4.0, "Two")])
+    out = s.clean([a, b], words=True)
+    assert out[0][1] == pytest.approx(3.0 - s.CUE_GAP_SECONDS)
+
+
+LONG = ("This is the first sentence of it. And here is the second one that "
+        "keeps going on")
+
+
+def test_long_cue_splits_on_sentence_punctuation():
+    text = LONG + " and on and on"
+    w = spoken(text, 100.0)
+    out = s.clean([wseg(w, end=140.0)], words=True)
+    assert out[0][2] == "This is the first sentence of it."
+    assert out[1][2].startswith("And here is the second")
+    assert all(len(c[2]) <= s.MAX_CUE_CHARS for c in out)
+    assert out[0][0] == 100.0
+    assert out[0][1] == pytest.approx(100.0 + 7 * 0.4 - s.CUE_GAP_SECONDS)
+    assert out[1][0] == pytest.approx(100.0 + 7 * 0.4)
+
+
+def test_long_cue_without_punctuation_splits_at_largest_gap():
+    text = " ".join(["word"] * 24)
+    w = spoken(text, 0.0, gaps={10: 1.5})
+    assert len(text) > s.MAX_CUE_CHARS
+    out = s.clean([wseg(w)], words=True)
+    assert [len(c[2].split()) for c in out] == [10, 14]
+    assert out[1][0] == pytest.approx(10 * 0.4 + 1.5)
+
+
+def test_unspaced_language_joins_pieces_verbatim():
+    chars = "これは長い文章です。" * 10 + "そしてまだ続きます"
+    w = [word(i * 0.2, i * 0.2 + 0.2, c) for i, c in enumerate(chars)]
+    out = s.clean([wseg(w)], words=True)
+    assert len(out) > 1
+    assert "".join(c[2] for c in out) == chars
+    assert all(" " not in c[2] for c in out)
+    assert all(len(c[2]) <= s.MAX_CUE_CHARS for c in out)
+    assert out[0][2].endswith("。")
+
+
+def test_filters_see_the_whole_segment_before_splitting():
+    junk = "Thanks for watching " + "and so on " * 12
+    out = s.clean([wseg(spoken(junk, 0.0))], words=True)
+    assert out == []
+
+
+def test_repeat_filter_counts_segments_not_split_parts():
+    text = "a b c d " * 14
+    segs = [wseg(spoken(text, i * 60.0)) for i in range(3)]
+    out = s.clean(segs, words=True)
+    assert {c[0] // 60 for c in out} == {0, 1}
+
+
+def test_progress_fires_once_per_segment_as_it_is_pulled():
+    pulled, log = [], []
+
+    def gen():
+        for i in range(3):
+            pulled.append(i)
+            yield wseg(spoken("hello there", i * 10.0))
+
+    s.clean(gen(), on_progress=lambda e: log.append((len(pulled), e)), words=True)
+    assert [n for n, _ in log] == [1, 2, 3]
+
+
+def test_models_pass_word_timestamps_only_when_enabled():
+    from scriptorium.config import ModelCfg
+    calls = []
+
+    class FakeModel:
+        def transcribe(self, path, **kw):
+            calls.append(kw)
+            return iter([]), SimpleNamespace(language="en")
+
+    for flag in (False, True):
+        m = s.Models(ModelCfg(word_timestamps=flag))
+        m._cache["large-v3-turbo"] = FakeModel()
+        m.transcribe("x.mp4", "en")
+    assert "word_timestamps" not in calls[0]
+    assert calls[1]["word_timestamps"] is True
+    assert calls[1]["condition_on_previous_text"] is False

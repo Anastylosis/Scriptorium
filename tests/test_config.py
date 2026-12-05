@@ -54,6 +54,7 @@ def test_every_int_env_var_is_wired(name, path, value):
 
 
 @pytest.mark.parametrize("name,path", [
+    ("WORD_TIMESTAMPS", ("model", "word_timestamps")),
     ("RUN_ONCE", ("run", "run_once")),
     ("DRY_RUN", ("run", "dry_run")),
     ("OLLAMA_PULL", ("ollama", "pull")),

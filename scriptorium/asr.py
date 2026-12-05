@@ -23,6 +23,10 @@ MAX_CUE_SECONDS = 7.0
 MIN_CUE_SECONDS = 1.2
 # Roughly one frame at 25fps: enough that two cues never render stacked.
 CUE_GAP_SECONDS = 0.04
+# Two 42-character lines. Only enforced when word timings let a split be timed.
+MAX_CUE_CHARS = 84
+SENTENCE_END = ".?!…。？！"
+CLOSERS = "\"'”’)»」』"
 
 # Segments matching these are almost always Whisper hallucinating on non-speech.
 JUNK_PATTERNS = [
@@ -43,13 +47,54 @@ def whisper_translates(name: str) -> bool:
     return "turbo" not in name.lower()
 
 
-def clean(segments, on_progress=None):
+def _usable_words(s):
+    words = getattr(s, "words", None)
+    if not words:
+        return None
+    if any(w.start is None or w.end is None for w in words):
+        return None
+    return words
+
+
+def _split_words(words):
+    """Break words into runs of at most MAX_CUE_CHARS, as (start, end, text).
+
+    Pieces are joined exactly as given: unspaced languages carry no spaces in
+    `.word`, and spaced ones carry their own leading space.
+    """
+    parts = []
+    while words:
+        if len("".join(w.word for w in words).strip()) <= MAX_CUE_CHARS:
+            cut = len(words)
+        else:
+            fits = [i for i in range(1, len(words))
+                    if len("".join(w.word for w in words[:i]).strip()) <= MAX_CUE_CHARS]
+            if not fits:
+                cut = 1
+            else:
+                ends = [i for i in fits
+                        if words[i - 1].word.strip().rstrip(CLOSERS).endswith(
+                            tuple(SENTENCE_END))]
+                cut = ends[-1] if ends else max(
+                    fits, key=lambda i: (words[i].start - words[i - 1].end, i))
+        run, words = words[:cut], words[cut:]
+        text = "".join(w.word for w in run).strip()
+        if text:
+            parts.append((run[0].start, run[-1].end, text))
+    return parts
+
+
+def clean(segments, on_progress=None, words=False):
     """Drop hallucinations, and bound how long a cue may hold the screen.
 
     Junk phrases, silence artefacts and repeat loops are filtered out; every
     surviving cue is clamped to MAX_CUE_SECONDS and trimmed back if it would
     overlap the cue after it (see MAX_CUE_SECONDS on why faster-whisper hands
     us ends that run minutes past the speech).
+
+    With `words`, a segment carrying word timings is timed from its first and
+    last word, and split when too long for two lines. Filters still see the
+    whole segment.
 
     faster-whisper yields segments lazily, so consuming them here doubles as
     the progress signal: each segment's end timestamp is how far into the
@@ -76,18 +121,24 @@ def clean(segments, on_progress=None):
                 continue
         else:
             prev, repeats = norm, 0
-        start = s.start
-        end = max(min(s.end, start + MAX_CUE_SECONDS), start + MIN_CUE_SECONDS)
-        # Trim the previous cue rather than looking ahead: clean() consumes
-        # segments lazily and that iteration is the progress bar, so it must
-        # not buffer one to peek at the next.
-        if out:
-            p_start, p_end, p_text = out[-1]
-            if p_end > start - CUE_GAP_SECONDS:
-                out[-1] = (p_start,
-                           max(start - CUE_GAP_SECONDS, p_start + 0.05),
-                           p_text)
-        out.append((start, end, text))
+        cues = [(s.start, s.end, text)]
+        if words:
+            w = _usable_words(s)
+            if w:
+                cues = ([(w[0].start, w[-1].end, text)]
+                        if len(text) <= MAX_CUE_CHARS else _split_words(w)) or cues
+        for start, end, cue_text in cues:
+            end = max(min(end, start + MAX_CUE_SECONDS), start + MIN_CUE_SECONDS)
+            # Trim the previous cue rather than looking ahead: clean() consumes
+            # segments lazily and that iteration is the progress bar, so it must
+            # not buffer one to peek at the next.
+            if out:
+                p_start, p_end, p_text = out[-1]
+                if p_end > start - CUE_GAP_SECONDS:
+                    out[-1] = (p_start,
+                               max(start - CUE_GAP_SECONDS, p_start + 0.05),
+                               p_text)
+            out.append((start, end, cue_text))
     return out
 
 
@@ -143,6 +194,7 @@ class Models:
         # A non-default stream is decoded into memory: faster-whisper only
         # decodes the first audio stream of a path itself.
         source = audio.decode_all(path, stream) if stream else str(path)
+        extra = {"word_timestamps": True} if self.cfg.word_timestamps else {}
         segments, info = self.get(model).transcribe(
             source,
             language=language,
@@ -153,5 +205,7 @@ class Models:
             condition_on_previous_text=False,   # stops repetition death-spirals
             no_speech_threshold=0.6,
             temperature=[0.0, 0.2, 0.4, 0.6, 0.8, 1.0],
+            **extra,
         )
-        return clean(segments, on_progress=on_progress), info
+        return (clean(segments, on_progress=on_progress,
+                      words=self.cfg.word_timestamps), info)

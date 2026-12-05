@@ -170,6 +170,7 @@ class ModelCfg:
     translate_model: str = ""
     # 0-based index among the audio streams, or a normalised language code.
     audio_stream: int | str = 0
+    word_timestamps: bool = False
 
 
 @dataclass(frozen=True)
@@ -330,6 +331,7 @@ def _build(env) -> Config:
             beam_size=_int(env, "BEAM_SIZE", 5),
             translate_model=_get(env, "TRANSLATE_MODEL", ""),
             audio_stream=_audio_stream(env),
+            word_timestamps=_bool(env, "WORD_TIMESTAMPS", False),
         ),
         tags=TagsCfg(
             request=_list(env, "REQUEST_TAGS", ["subs:en", "subs:es", "subs:auto"]),
