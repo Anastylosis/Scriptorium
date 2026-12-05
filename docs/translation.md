@@ -127,6 +127,19 @@ failed or unavailable LLM still leaves you with a usable transcript in the
 spoken language (an `.en.srt` for English audio). You lose the translation,
 not the transcription work.
 
+When the LLM cannot be reached at all — connection refused, a timeout, a 5xx
+from Ollama — the scene is not marked failed. Its request stays in place and
+it is tried again after 5 minutes, then 10, 20, and so on up to an hour
+between tries; the retry translates from the transcript already on disk
+rather than transcribing again (unless `REUSE_TRANSCRIPT=0` or
+`REGENERATE=always` says otherwise). After `RETRY_TRANSIENT` retries (default 5)
+it is marked failed after all. `RETRY_TRANSIENT=0` marks it failed at once.
+The status page shows how many scenes are held back this way. With
+`RUN_ONCE=1` such a scene is simply left queued for the next run.
+
+A reply the LLM gave but that cannot be used — an empty line, a missing
+model (404) — is a failure straight away: asking again will not change it.
+
 A DNS error like `Name or service not known` from the translation step means
 the worker cannot reach Ollama; see
 [Troubleshooting](troubleshooting.md#ollama-unreachable-or-name-or-service-not-known).

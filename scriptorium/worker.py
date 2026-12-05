@@ -12,7 +12,7 @@ from .asr import Models, whisper_translates
 from .audio import probe_duration
 from .history import History
 from .library import open_library
-from .translate import Ollama
+from .translate import Ollama, is_transient
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +27,11 @@ log = logging.getLogger(__name__)
 # directories, and a count of scenes means little when they differ in cost by
 # two orders of magnitude.
 SCAN_INTERVAL = 600
+
+# Backoff for a scene whose translation found the LLM unreachable: doubling
+# from the first, capped at the second, in seconds.
+RETRY_FIRST = 300
+RETRY_MAX = 3600
 
 
 class Control:
@@ -87,6 +92,9 @@ class Worker:
         # Destinations already produced for the scene in hand; see write().
         self._written = set()
         self._llm_ready = True
+        # scene id -> (retries so far, monotonic time it is next due)
+        self._retries = {}
+        self._now = time.monotonic
 
     # -- setup ------------------------------------------------------------
 
@@ -150,7 +158,7 @@ class Worker:
 
         if not local.exists():
             log.error("  ERROR path not visible to this container: %s", local)
-            return outcomes.failed(f"path not visible: {local}")
+            return outcomes.not_visible(local)
 
         wanted = self.library.targets_for(scene)
         if not wanted:
@@ -413,15 +421,56 @@ class Worker:
                                                on_progress=on_progress)
             return translated, salvage_new, ("", "")
         except Exception as e:
+            action = outcomes.TRANSIENT if is_transient(e) else outcomes.ERROR
             log.info("  translation to %s failed: %s", lang, e)
             kept = [subtitles.dest_for(local, src, f)
                     for f in cfg.output.formats]
             kept = [p.name for p in kept if p in self._written]
             if kept:
                 log.info("  source transcript kept as %s", ", ".join(kept))
-            return None, salvage_new, (outcomes.ERROR, f"translation failed: {e}")
+            return None, salvage_new, (action, f"translation failed: {e}")
 
     # -- loop -------------------------------------------------------------
+
+    def _due(self, scenes):
+        """The scenes not waiting out a retry backoff."""
+        ids = {s["id"] for s in scenes}
+        # A request withdrawn while it waited must not keep its count.
+        for sid in [k for k in self._retries if k not in ids]:
+            del self._retries[sid]
+        now = self._now()
+        return [s for s in scenes
+                if self._retries.get(s["id"], (0, 0))[1] <= now]
+
+    def _retry_later(self, scene):
+        """Hold a scene whose LLM was unreachable; False once the budget is
+        spent and it should be finished as failed."""
+        sid = scene["id"]
+        tries = self._retries.get(sid, (0, 0))[0]
+        budget = self.cfg.run.retry_transient
+        if tries >= budget:
+            if budget:
+                log.info("  LLM still unreachable after %d retries, giving up", tries)
+            return False
+        delay = min(RETRY_FIRST * 2 ** tries, RETRY_MAX)
+        self._retries[sid] = (tries + 1, self._now() + delay)
+        if self.cfg.run.run_once:
+            log.info("  LLM unreachable: left queued for a later run")
+        else:
+            log.info("  LLM unreachable: retry %d of %d in %d min",
+                     tries + 1, budget, delay // 60)
+        return True
+
+    def _mount_alive(self, scenes, scene):
+        """Whether another queued file is visible right now.
+
+        Checked at the moment of the verdict, not remembered from earlier in
+        the poll, so a mount that drops mid-queue stops the tagging rather
+        than failing everything after it.
+        """
+        return any(other is not scene and other.get("files")
+                   and self.library.to_local(other).exists()
+                   for other in scenes)
 
     def run(self):
         pending_scans = set()
@@ -454,9 +503,12 @@ class Worker:
                 self.control.sleep(poll)
                 continue
 
-            self.store.update(queue=len(scenes))
+            polled = scenes
+            scenes = self._due(polled)
+            self.store.update(queue=len(scenes), retry_waiting=len(self._retries))
             if scenes:
                 log.info("queue: %d scene(s)", len(scenes))
+            blind = None
             # How many scenes each directory still has coming. Counted rather
             # than inferred from the path changing between scenes: the sort is
             # an optimisation Stash may refuse, and on an id-sorted queue the
@@ -484,6 +536,11 @@ class Worker:
                     raise
                 if cfg.run.dry_run:
                     continue
+                if (result.invisible and self.library.guards_mount
+                        and not self._mount_alive(polled, scene)):
+                    blind = self.library.blind_hint(self.library.to_local(scene))
+                    log.error("%s; nothing tagged, trying again next poll", blind)
+                    break
                 self.history.record(scene, result)
                 parent = self.library.parent_of(scene)
                 remaining[parent] -= 1
@@ -491,10 +548,12 @@ class Worker:
                 # gets recorded, and the redo would find nothing new to scan.
                 if result.needs_scan:
                     pending_scans.add(parent)
-                try:
-                    self.library.finish(scene, result)
-                except Exception as e:
-                    log.error("  could not record the outcome: %s", e)
+                if not (result.retry and self._retry_later(scene)):
+                    self._retries.pop(scene["id"], None)
+                    try:
+                        self.library.finish(scene, result)
+                    except Exception as e:
+                        log.error("  could not record the outcome: %s", e)
                 # Nothing more is coming for this directory, so it will not
                 # get a better moment than now. The interval covers the one
                 # that takes longer to finish than a caption can wait.
@@ -507,7 +566,16 @@ class Worker:
             # Also covers breaking out of the loop for pause or stop, so a
             # written caption is never left unregistered.
             self.library.flush(pending_scans)
+            self.store.update(retry_waiting=len(self._retries))
 
+            if blind:
+                self.store.update(status="error", stage=blind, scene=None,
+                                  scene_id=None, target=None, targets=[],
+                                  next_poll=time.time() + poll)
+                if cfg.run.run_once:
+                    return 1
+                self.control.sleep(poll)
+                continue
             if cfg.run.run_once:
                 log.info("done (RUN_ONCE)")
                 return 0

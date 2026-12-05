@@ -5,7 +5,7 @@ import urllib.error
 import pytest
 
 from scriptorium import config
-from scriptorium.translate import Ollama, TranslateError
+from scriptorium.translate import Ollama, TranslateError, is_transient
 
 CUES = [(0.0, 1.0, "one"), (1.0, 2.0, "two"), (2.0, 3.0, "three")]
 
@@ -322,3 +322,42 @@ def test_llm_api_is_validated_case_insensitively():
     assert config.from_env({}).ollama.api == "ollama"
     with pytest.raises(config.ConfigError, match="LLM_API"):
         config.from_env({"LLM_API": "anthropic"})
+# -- unreachable versus unusable -------------------------------------------
+
+def _http(code):
+    return urllib.error.HTTPError("http://o/api/chat", code, "x", {}, None)
+
+
+def _wrapped(cause):
+    try:
+        raise TranslateError("line at cue 3: boom") from cause
+    except TranslateError as e:
+        return e
+
+
+@pytest.mark.parametrize("exc,want", [
+    (urllib.error.URLError("Name or service not known"), True),
+    (ConnectionRefusedError("refused"), True),
+    (TimeoutError("timed out"), True),
+    (_http(503), True),
+    (_http(500), True),
+    (_http(404), False),
+    (_http(400), False),
+    (TranslateError("line at cue 0: empty reply"), False),
+    (ValueError("bad json"), False),
+    (_wrapped(ConnectionResetError("reset")), True),
+    (_wrapped(_http(404)), False),
+])
+def test_only_an_unreachable_llm_is_transient(exc, want):
+    assert is_transient(exc) is want
+
+
+def test_an_outage_through_the_per_line_fallback_is_transient():
+    # _single rewraps whatever chat() raised.
+    def down(prompt):
+        raise urllib.error.URLError("Connection refused")
+
+    client, _ = make(["not json", down])
+    with pytest.raises(TranslateError) as e:
+        client.translate(CUES, "en", "es")
+    assert is_transient(e.value)

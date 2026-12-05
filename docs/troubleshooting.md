@@ -46,6 +46,19 @@ Stash and the worker must see the same video at the same container path. If
 they cannot, set `PATH_FROM` / `PATH_TO` to map between them — see
 [Paths must match](stash-mode.md#paths-must-match).
 
+A scene whose file is missing is marked `subs:failed` only while some other
+queued scene's file is visible at that moment, which shows the mount and the
+mapping are working and this one file is really gone. If none is — a wrong
+`PATH_TO`, a media mount that is not there, or one that drops halfway through
+the queue — nothing is tagged. The status page shows an error naming
+`PATH_FROM` and `PATH_TO`, the worker stops working through that poll, and it
+looks again on the next one. Fix the mount and the queue carries on with
+every request still in place.
+
+The flip side: a missing file that is the only scene in the queue gives no
+evidence either way, so the error stays until the file is back or its
+request tag is removed.
+
 ## `WATCH_DIRS and STASH_URL are both set`
 
 One container reads one library. Unset `STASH_URL` for folder mode, or unset
@@ -65,7 +78,9 @@ Setting `OLLAMA_URL` on its own is not enough. The same problem is reported at
 startup as `Ollama unreachable at ...`.
 
 The transcript in the spoken language is still written before the translation
-is attempted, so nothing but the translation is lost.
+is attempted, so nothing but the translation is lost. The scene keeps its
+request and is retried with backoff (`RETRY_TRANSIENT`) — see
+[If translation fails](translation.md#if-translation-fails).
 
 ## English subtitles are skipped for non-English audio
 

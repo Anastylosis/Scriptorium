@@ -46,6 +46,7 @@ def test_every_string_env_var_is_wired(name, path, value):
     ("WATCH_MIN_AGE", ("watch", "min_age"), 5),
     ("PUID", ("identity", "puid"), 1000),
     ("PGID", ("identity", "pgid"), 1000),
+    ("RETRY_TRANSIENT", ("run", "retry_transient"), 2),
 ])
 def test_every_int_env_var_is_wired(name, path, value):
     cfg = config.from_env({name: str(value)})
@@ -126,6 +127,16 @@ def test_an_unknown_tag_discovery_is_a_clear_error():
 def test_a_batch_below_one_is_refused(raw):
     with pytest.raises(config.ConfigError, match="OLLAMA_BATCH"):
         config.from_env({"OLLAMA_BATCH": raw})
+
+
+def test_retry_transient_defaults_to_five_and_takes_zero():
+    assert config.from_env({}).run.retry_transient == 5
+    assert config.from_env({"RETRY_TRANSIENT": "0"}).run.retry_transient == 0
+
+
+def test_a_negative_retry_transient_is_refused():
+    with pytest.raises(config.ConfigError, match="RETRY_TRANSIENT"):
+        config.from_env({"RETRY_TRANSIENT": "-1"})
 
 
 def test_an_unknown_translate_mode_is_a_clear_error():

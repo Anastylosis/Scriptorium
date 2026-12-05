@@ -160,6 +160,17 @@ def test_the_note_from_the_last_control_press_is_shown():
     assert "pausing after" in page(status="idle", poll_note="pausing after this")
 
 
+def test_an_error_says_what_went_wrong():
+    html = page(status="error", stage="check PATH_TO=/media <mount>")
+    assert "check PATH_TO=/media &lt;mount&gt;" in html
+
+
+def test_scenes_held_back_for_the_llm_are_counted_apart_from_the_queue():
+    assert ">2</span> scenes held back" in page(status="idle", retry_waiting=2)
+    assert "held back" in page(retry_waiting=1, **WORKING)
+    assert "held back" not in page(status="idle", retry_waiting=0)
+
+
 # -- the ledger ------------------------------------------------------------
 
 def ledger(*entries):

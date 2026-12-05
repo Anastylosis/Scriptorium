@@ -59,6 +59,13 @@ def _batch(env):
     return n
 
 
+def _retry_transient(env):
+    n = _int(env, "RETRY_TRANSIENT", 5)
+    if n < 0:
+        raise ConfigError(f"RETRY_TRANSIENT must be 0 or more, got {n}")
+    return n
+
+
 def _translate_mode(env):
     raw = _get(env, "TRANSLATE_MODE", "auto").lower()
     if raw not in TRANSLATE_MODES:
@@ -239,6 +246,9 @@ class RunCfg:
     reuse_transcript: bool = True
     # Language detections below this end the scene as failed; 0 is off.
     min_lang_confidence: float = 0.0
+    # How often a scene that failed only because the LLM was unreachable is
+    # asked again before it is tagged failed. 0 fails it at once.
+    retry_transient: int = 5
 
 
 @dataclass(frozen=True)
@@ -378,6 +388,7 @@ def _build(env) -> Config:
             regenerate=_regenerate(env),
             reuse_transcript=_bool(env, "REUSE_TRANSCRIPT", True),
             min_lang_confidence=_confidence(env),
+            retry_transient=_retry_transient(env),
         ),
         server=ServerCfg(
             host=_get(env, "HTTP_HOST", "0.0.0.0"),

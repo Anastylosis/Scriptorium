@@ -24,6 +24,8 @@ class Store:
             "started": time.time(),
             "status": "starting",   # starting | idle | working | paused | error
             "queue": 0,
+            # Held back after the LLM was unreachable, not counted in queue.
+            "retry_waiting": 0,
             "scene": None,
             "scene_id": None,
             "stage": None,
@@ -242,8 +244,15 @@ def _working(st):
         out.append(f'<dt>writing</dt><dd>{marks}</dd>')
     out.append(f'<dt>waiting</dt><dd><span class="tally">{st["queue"]}</span> '
                f'{"scene" if st["queue"] == 1 else "scenes"}</dd>')
+    if st.get("retry_waiting"):
+        out.append(f'<dt>retrying</dt><dd>{_retrying(st["retry_waiting"])}</dd>')
     out.append('</dl>')
     return out
+
+
+def _retrying(n):
+    return (f'<span class="tally">{n}</span> {"scene" if n == 1 else "scenes"} '
+            f'held back until the LLM answers')
 
 
 def _resting(st, status):
@@ -272,8 +281,13 @@ def _resting(st, status):
         nxt = st.get("next_poll")
         if nxt:
             note += f" Next poll in {max(0, int(nxt - time.time()))}s."
-    return [f'<div class="state state-{status}">{status}</div>', head,
-            f'<p class="meta">{note}</p>']
+    out = [f'<div class="state state-{status}">{status}</div>', head]
+    if status == "error" and st.get("stage"):
+        out.append(f'<p class="meta">{html.escape(st["stage"])}</p>')
+    out.append(f'<p class="meta">{note}</p>')
+    if st.get("retry_waiting"):
+        out.append(f'<p class="meta">{_retrying(st["retry_waiting"])}.</p>')
+    return out
 
 
 def _controls(paused):

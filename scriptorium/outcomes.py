@@ -15,6 +15,7 @@ NO_SPEECH = "no-speech"      # nothing to transcribe
 DRY_RUN = "dry-run"          # would have been written
 UNSUPPORTED = "unsupported"  # cannot be produced as configured
 ERROR = "error"              # tried and failed
+TRANSIENT = "transient"      # failed because a service was unreachable
 
 # Anything here means the request was not honoured and will not be on a
 # retry without the user changing something, so the scene is a failure.
@@ -38,12 +39,23 @@ class Scene(NamedTuple):
     # salvaged source transcript is written under a language nobody asked
     # for, by a target that went on to fail.
     wrote: tuple = ()
+    # The file was not there to open, which says as much about the mount as
+    # about the scene; the loop decides which.
+    invisible: bool = False
 
     @property
     def ok(self) -> bool:
         if self.fatal:
             return False
-        return not any(t.action in FAILURES for t in self.targets)
+        return not any(t.action in FAILURES or t.action == TRANSIENT
+                       for t in self.targets)
+
+    @property
+    def retry(self) -> bool:
+        """Worth asking again later rather than recording as failed."""
+        if self.fatal or any(t.action in FAILURES for t in self.targets):
+            return False
+        return any(t.action == TRANSIENT for t in self.targets)
 
     @property
     def needs_scan(self) -> bool:
@@ -64,3 +76,7 @@ class Scene(NamedTuple):
 
 def failed(reason: str) -> Scene:
     return Scene(fatal=reason)
+
+
+def not_visible(path) -> Scene:
+    return Scene(fatal=f"path not visible: {path}", invisible=True)

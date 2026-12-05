@@ -101,3 +101,25 @@ def test_summary_of_a_fatal_scene_is_the_reason():
 
 def test_summary_with_nothing_requested():
     assert outcomes.Scene().summary() == "nothing requested"
+
+
+# -- what is worth asking again --------------------------------------------
+
+def test_an_unreachable_llm_is_retried_not_failed():
+    scene = outcomes.Scene(targets=(t(outcomes.WRITTEN, lang="ja"),
+                                    t(outcomes.TRANSIENT)))
+    assert scene.retry
+    assert not scene.ok, "once the retries run out it is a failure"
+
+
+def test_a_hard_failure_wins_over_a_transient_one():
+    scene = outcomes.Scene(targets=(t(outcomes.TRANSIENT),
+                                    t(outcomes.ERROR, lang="es")))
+    assert not scene.retry
+    assert not scene.ok
+
+
+def test_an_invisible_path_is_flagged_and_failed():
+    scene = outcomes.not_visible("/data/x.mp4")
+    assert scene.invisible
+    assert not scene.ok and not scene.retry

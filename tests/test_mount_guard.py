@@ -1,0 +1,114 @@
+"""A file this container cannot see is only failed when others are visible."""
+
+from scriptorium import config, outcomes, status, tags
+from scriptorium.worker import Worker
+
+
+class Batch:
+    """Serves the scenes once, then an empty queue."""
+
+    def __init__(self, scenes):
+        self.scenes = scenes
+        self.updates = []
+        self.scans = []
+        self.supports_captions = True
+        self._served = False
+
+    def find_tagged_scenes(self, ids):
+        if self._served:
+            return []
+        self._served = True
+        return self.scenes
+
+    def scene_tags(self, scene_id):
+        return [{"id": "t"}]
+
+    def set_scene_tags(self, scene_id, ids):
+        self.updates.append((scene_id, list(ids)))
+
+    def metadata_scan(self, paths):
+        self.scans.append(list(paths))
+
+
+class Ring:
+    def lines(self):
+        return []
+
+
+def scenes(*names):
+    return [{"id": str(i), "files": [{"path": f"/data/{n}", "duration": 60.0}],
+             "tags": [{"id": "t"}], "captions": []}
+            for i, n in enumerate(names, 1)]
+
+
+def worker(tmp_path, client):
+    w = Worker(config.from_env({"RUN_ONCE": "1", "PATH_FROM": "/data",
+                                "PATH_TO": str(tmp_path)}),
+               status.Store(), client=client)
+    w.library.done_id, w.library.failed_id = "d", "f"
+    w.library.plan = tags.Plan(requests={"t": tags.RequestTag("t", "subs:en", "en")},
+                               done_id="d", failed_id="f")
+    w.library.refresh_plan = lambda: w.library.plan
+    return w
+
+
+def seen_or_not(w, after=None):
+    """process_scene's own visibility check, with the work itself faked."""
+    def fake(s):
+        local = w.library.to_local(s)
+        if not local.exists():
+            return outcomes.not_visible(local)
+        if after:
+            after()
+        return outcomes.Scene(targets=(outcomes.Target("en", outcomes.WRITTEN),))
+    return fake
+
+
+def test_nothing_visible_tags_nothing_and_says_why(tmp_path):
+    client = Batch(scenes("a.mp4", "b.mp4", "c.mp4"))
+    w = worker(tmp_path, client)
+    # The real process_scene: an invisible file never reaches the models.
+    assert w.run() == 1
+    assert client.updates == []
+    snap = w.store.snapshot()
+    assert snap["status"] == "error"
+    page = status.render(w.store, Ring())
+    assert "PATH_TO=" + str(tmp_path) in page
+    assert "PATH_FROM=/data" in page
+
+
+def test_a_mount_dropping_mid_queue_does_not_fail_the_rest(tmp_path):
+    names = ["a.mp4", "b.mp4", "c.mp4", "d.mp4"]
+    for n in names:
+        (tmp_path / n).write_bytes(b"")
+    client = Batch(scenes(*names))
+    w = worker(tmp_path, client)
+
+    def drop():
+        for n in names:
+            (tmp_path / n).unlink()
+
+    w.process_scene = seen_or_not(w, after=drop)
+    w.run()
+    assert client.updates == [("1", ["d"])]
+    assert w.store.snapshot()["status"] == "error"
+
+
+def test_a_single_missing_file_among_visible_ones_is_still_failed(tmp_path):
+    for n in ("a.mp4", "c.mp4"):
+        (tmp_path / n).write_bytes(b"")
+    client = Batch(scenes("a.mp4", "b.mp4", "c.mp4"))
+    w = worker(tmp_path, client)
+    w.process_scene = seen_or_not(w)
+    assert w.run() == 0
+    assert client.updates == [("1", ["d"]), ("2", ["f"]), ("3", ["d"])]
+
+
+def test_a_missing_file_ahead_of_visible_ones_is_still_failed(tmp_path):
+    # The evidence may come later in the queue than the missing file.
+    (tmp_path / "b.mp4").write_bytes(b"")
+    client = Batch(scenes("a.mp4", "b.mp4"))
+    w = worker(tmp_path, client)
+    w.process_scene = seen_or_not(w)
+    w.run()
+    assert client.updates == [("1", ["f"]), ("2", ["d"])]

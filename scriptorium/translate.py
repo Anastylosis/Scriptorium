@@ -6,6 +6,7 @@ Takes and returns plain cue tuples; timings are never altered.
 import json
 import logging
 import re
+import urllib.error
 import urllib.request
 
 from .langs import name_of
@@ -17,6 +18,23 @@ SPECIALIST_HINTS = ("translategemma", "translator", "opus-mt", "madlad")
 
 class TranslateError(RuntimeError):
     pass
+
+
+def is_transient(exc) -> bool:
+    """True when the LLM could not be reached, as opposed to answering badly.
+
+    The cause chain is walked because `_single` rewraps whatever the call
+    raised as a TranslateError.
+    """
+    while exc is not None:
+        # HTTPError is an OSError too; a 404 for an unpulled model is not
+        # going to fix itself.
+        if isinstance(exc, urllib.error.HTTPError):
+            return exc.code >= 500
+        if isinstance(exc, OSError):
+            return True
+        exc = exc.__cause__
+    return False
 
 
 def resolve_mode(cfg) -> str:

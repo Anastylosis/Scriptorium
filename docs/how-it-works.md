@@ -129,7 +129,9 @@ nothing is held in memory.
 Self-refreshing every 5 seconds. Shows the scene being worked on, a real
 progress bar (derived from how far into the media Whisper has decoded), current
 speed as a multiple of realtime, an ETA, the detected source language and its
-confidence, how many scenes are still queued, recently written files, and the
+confidence, how many scenes are still queued and how many are held back
+waiting for the LLM to come back (`retry_waiting` in `/json`), recently
+written files, and the
 last 200 log lines. Buttons on the page start a poll now, or pause and resume
 the worker.
 

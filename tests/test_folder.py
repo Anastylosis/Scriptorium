@@ -297,6 +297,18 @@ def test_the_queue_loop_runs_with_no_stash_at_all(tmp_path, monkeypatch):
     assert w.library.poll() == []
 
 
+def test_an_unreachable_llm_leaves_no_ledger_entry(tmp_path, monkeypatch):
+    video(tmp_path / "clip.mkv")
+    cfg = cfg_for(tmp_path, RUN_ONCE="1")
+    w = Worker(cfg, status.Store(), library=FolderLibrary(cfg))
+    w.library.bootstrap()
+    monkeypatch.setattr(w, "process_scene", lambda s: outcomes.Scene(
+        targets=(outcomes.Target("es", outcomes.TRANSIENT),)))
+    assert w.run() == 0
+    assert w.library.ledger.entries == {}
+    assert len(w.library.poll()) == 1
+
+
 def test_the_page_says_how_work_arrives_here(tmp_path):
     lib = library(tmp_path)
     assert "subs.en" in lib.waiting_hint()

@@ -14,6 +14,8 @@ A library answers:
     parent_of(scene)   the directory it lives in, as the library names it
     finish(scene, r)   record the outcome so it is not offered again
     flush(pending)     whatever has to happen once per batch of directories
+    guards_mount       whether a missing file needs another one visible
+                       before it may be recorded as failed
 
 `StashLibrary` is the original behaviour, lifted out of the worker unchanged.
 `FolderLibrary`, in `folder.py`, watches a mount with no Stash at all.
@@ -43,6 +45,10 @@ def open_library(cfg, client=None, store=None):
 
 class StashLibrary:
     """Scenes carrying a `subs:<lang>` tag, in a Stash library."""
+
+    # A path that is not there may mean a wrong PATH_TO or a dropped mount
+    # rather than a missing file; see Worker._mount_alive.
+    guards_mount = True
 
     def __init__(self, cfg, client=None):
         self.cfg = cfg
@@ -136,6 +142,13 @@ class StashLibrary:
         keep = [t["id"] for t in current if t["id"] not in handled]
         keep.append(self.done_id if result.ok else self.failed_id)
         self.client.set_scene_tags(scene["id"], sorted(set(keep)))
+
+    def blind_hint(self, local):
+        stash = self.cfg.stash
+        return (f"no queued scene's file is visible to this container (e.g. "
+                f"{local}). Check PATH_FROM={stash.path_from} / "
+                f"PATH_TO={stash.path_to} and that the media is mounted "
+                f"at {stash.path_to}")
 
     def flush(self, pending):
         """Ask Stash to rescan the directories that gained a caption.

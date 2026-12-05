@@ -164,6 +164,10 @@ class Ledger:
 class FolderLibrary:
     """Videos under a watched mount, with `subs.<lang>` files for requests."""
 
+    # Every job came off a walk of the disk moments ago; the ledger's own
+    # pruning rule is what guards a dropped mount here.
+    guards_mount = False
+
     def __init__(self, cfg, ledger=None):
         self.cfg = cfg
         self.roots = [Path(d) for d in cfg.watch.dirs]
