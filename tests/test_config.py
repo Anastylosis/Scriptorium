@@ -131,3 +131,20 @@ def test_an_unknown_translate_mode_is_a_clear_error():
     with pytest.raises(config.ConfigError, match="TRANSLATE_MODE"):
         config.from_env({"TRANSLATE_MODE": "jsno"})
     assert config.from_env({"TRANSLATE_MODE": "LINES"}).ollama.mode == "lines"
+
+
+def test_audio_stream_defaults_to_zero():
+    assert config.from_env({}).model.audio_stream == 0
+
+
+@pytest.mark.parametrize("raw,want", [
+    ("0", 0), ("1", 1), (" 2 ", 2), ("ja", "ja"), ("JPN", "ja"), ("eng", "en"),
+])
+def test_audio_stream_accepts_index_or_language(raw, want):
+    assert config.from_env({"AUDIO_STREAM": raw}).model.audio_stream == want
+
+
+@pytest.mark.parametrize("raw", ["-1", "1.5", "pt-BR", "zzzz", "first"])
+def test_audio_stream_rejects_anything_else(raw):
+    with pytest.raises(config.ConfigError, match="AUDIO_STREAM"):
+        config.from_env({"AUDIO_STREAM": raw})

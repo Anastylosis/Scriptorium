@@ -33,6 +33,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 | `COMPUTE_TYPE` | `int8` | CTranslate2 compute type |
 | `DEVICE` | `cpu` | The published image is CPU-only; anything else is warned about at startup and fails at the first scene |
 | `TRANSLATE_MODEL` | unset | Second Whisper model for speech→English, e.g. `large-v3` — see [Turbo cannot translate](translation.md#turbo-cannot-translate) |
+| `AUDIO_STREAM` | `0` | Which audio stream of a multi-audio file is transcribed: a 0-based number, or a language code (`ja`, `jpn`) for the first stream tagged with it. Missing streams fall back to `0` — see [Choosing an audio stream](how-it-works.md#choosing-an-audio-stream) |
 
 ## Translation
 

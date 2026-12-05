@@ -18,6 +18,8 @@ import wave
 
 import numpy as np
 
+from . import langs
+
 log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 16000
@@ -56,10 +58,61 @@ def probe_duration(path) -> float:
     return 0.0
 
 
-def decode_window(path, start: float, seconds: float) -> np.ndarray:
+def stream_language(stream):
+    return getattr(stream, "language", None) or stream.metadata.get("language")
+
+
+def pick_stream(container, want) -> int:
+    """Index among the audio streams for `want`: an int, or a language code.
+    Anything that does not resolve gives 0, so a scene never fails over it."""
+    streams = container.streams.audio
+    if isinstance(want, int):
+        if 0 <= want < len(streams):
+            return want
+        log.info("  audio stream %d requested but the file has %d; using 0",
+                 want, len(streams))
+        return 0
+    for i, s in enumerate(streams):
+        if langs.equivalent(stream_language(s), want):
+            return i
+    log.info("  no audio stream tagged %r; using 0", want)
+    return 0
+
+
+def resolve_stream(path, want) -> int:
+    if want == 0:
+        return 0
+    try:
+        import av
+
+        with av.open(str(path)) as container:
+            return pick_stream(container, want)
+    except Exception as e:
+        log.info("  could not inspect audio streams of %s (%s); using 0", path, e)
+        return 0
+
+
+def decode_all(path, stream: int) -> np.ndarray:
+    """The whole of one audio stream as 16 kHz mono float32, in memory."""
+    import av
+
+    out = []
+    with av.open(str(path)) as container:
+        s = container.streams.audio[stream]
+        s.thread_type = "AUTO"
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=SAMPLE_RATE)
+        for frame in container.decode(s):
+            out.extend(_resample(resampler, frame))
+        out.extend(_resample(resampler, None))
+    if not out:
+        raise AudioError(f"no audio decoded from {path}")
+    return np.concatenate(out).astype(np.float32, copy=False)
+
+
+def decode_window(path, start: float, seconds: float, stream: int = 0) -> np.ndarray:
     """`seconds` of 16 kHz mono float32 starting at `start`."""
     try:
-        return _decode_pyav(path, start, seconds)
+        return _decode_pyav(path, start, seconds, stream)
     except Exception as e:
         if not _ffmpeg_available():
             raise AudioError(f"could not decode {path}: {e}") from None
@@ -67,10 +120,11 @@ def decode_window(path, start: float, seconds: float) -> np.ndarray:
         if not _warned_ffmpeg:
             _warned_ffmpeg = True
             log.info("PyAV could not decode %s (%s); falling back to ffmpeg", path, e)
-        return _decode_ffmpeg(path, start, seconds)
+        return _decode_ffmpeg(path, start, seconds, stream)
 
 
-def language_sample(path, duration: float, seconds: float = 45.0) -> np.ndarray:
+def language_sample(path, duration: float, seconds: float = 45.0,
+                    stream: int = 0) -> np.ndarray:
     """Audio for language detection.
 
     Three windows from 25/50/75% of a long file rather than the opening
@@ -78,7 +132,7 @@ def language_sample(path, duration: float, seconds: float = 45.0) -> np.ndarray:
     detection constantly.
     """
     points = [duration * f for f in (0.25, 0.5, 0.75)] if duration > 300 else [0.0]
-    chunks = [c for c in (decode_window(path, p, seconds) for p in points) if c.size]
+    chunks = [c for c in (decode_window(path, p, seconds, stream) for p in points) if c.size]
     if not chunks:
         raise AudioError(f"no audio decoded from {path}")
     return np.concatenate(chunks)
@@ -86,7 +140,7 @@ def language_sample(path, duration: float, seconds: float = 45.0) -> np.ndarray:
 
 # -- PyAV ------------------------------------------------------------------
 
-def _decode_pyav(path, start, seconds):
+def _decode_pyav(path, start, seconds, index=0):
     import av
 
     want = int(seconds * SAMPLE_RATE)
@@ -94,7 +148,7 @@ def _decode_pyav(path, start, seconds):
     with av.open(str(path)) as container:
         if not container.streams.audio:
             raise AudioError("no audio stream")
-        stream = container.streams.audio[0]
+        stream = container.streams.audio[index]
         stream.thread_type = "AUTO"
         if start > 0 and stream.time_base:
             container.seek(int(start / stream.time_base), stream=stream)
@@ -143,12 +197,13 @@ def _ffprobe_duration(path):
         return 0.0
 
 
-def _decode_ffmpeg(path, start, seconds):
+def _decode_ffmpeg(path, start, seconds, stream=0):
     with tempfile.TemporaryDirectory() as td:
         dest = os.path.join(td, "chunk.wav")
         subprocess.run(
             ["ffmpeg", "-v", "error", "-y", "-ss", str(start), "-t", str(seconds),
              "-i", str(path), "-ac", "1", "-ar", str(SAMPLE_RATE), "-vn",
+             *(["-map", f"0:a:{stream}"] if stream else []),
              "-f", "wav", dest],
             check=True, timeout=600,
         )

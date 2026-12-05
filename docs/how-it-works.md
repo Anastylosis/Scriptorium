@@ -87,6 +87,21 @@ lazily, the failure arrives at the first scene rather than at startup. The
 worker warns about it on the way up. CPU is the supported configuration and
 the numbers above are what it gives you.
 
+## Choosing an audio stream
+
+By default the first audio stream is transcribed. On a file with several
+(say Japanese plus an English dub), set `AUDIO_STREAM` to a 0-based number or
+to a language code such as `ja`; a code picks the first stream whose language
+tag names that language, and `jpn` and `ja` are treated alike. If the number
+does not exist or no stream matches, the scene uses stream 0 and the log says
+so once.
+
+Language detection samples the chosen stream. A non-default stream is also
+decoded into memory before transcription, because faster-whisper only decodes
+the first stream of a path itself: 16 kHz mono float32 is about 230 MB per
+hour of audio. With the default, the file path is passed through as before and
+nothing is held in memory.
+
 ## Status page
 
 `http://<host>:8088` (`HTTP_PORT`)

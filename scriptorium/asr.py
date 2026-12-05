@@ -101,6 +101,7 @@ class Models:
     def __init__(self, cfg):
         self.cfg = cfg
         self._cache = {}
+        self._resolved = (None, 0)
 
     def get(self, name=None):
         name = name or self.cfg.name
@@ -116,23 +117,34 @@ class Models:
             )
         return self._cache[name]
 
+    def _stream(self, path):
+        # detect_language and transcribe both ask; resolve (and log) once per file.
+        if self._resolved[0] != path:
+            self._resolved = (path, audio.resolve_stream(path, self.cfg.audio_stream))
+        return self._resolved[1]
+
     def detect_language(self, path, duration):
+        stream = self._stream(path)
         try:
-            sample = audio.language_sample(path, duration)
+            sample = audio.language_sample(path, duration, stream=stream)
         except Exception as e:
             # Bounded on purpose. Handing the whole file to transcribe() costs
             # minutes on a long scene, because faster-whisper computes the
             # full log-mel before yielding anything.
             log.info("  language sampling failed (%s); using the first %.0fs",
                      e, audio.FALLBACK_SECONDS)
-            sample = audio.decode_window(path, 0.0, audio.FALLBACK_SECONDS)
+            sample = audio.decode_window(path, 0.0, audio.FALLBACK_SECONDS, stream)
         _, info = self.get().transcribe(sample, language=None, vad_filter=True,
                                         beam_size=1)
         return info.language, info.language_probability
 
     def transcribe(self, path, language, task="transcribe", model=None, on_progress=None):
+        stream = self._stream(path)
+        # A non-default stream is decoded into memory: faster-whisper only
+        # decodes the first audio stream of a path itself.
+        source = audio.decode_all(path, stream) if stream else str(path)
         segments, info = self.get(model).transcribe(
-            str(path),
+            source,
             language=language,
             task=task,
             beam_size=self.cfg.beam_size,

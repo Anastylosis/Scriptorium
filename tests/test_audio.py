@@ -156,3 +156,96 @@ def test_no_ffmpeg_binary_is_required(monkeypatch, wav):
     monkeypatch.setattr(audio.shutil, "which", lambda name: None)
     assert audio.decode_window(wav, 0.0, 1.0).size
     assert audio.probe_duration(wav) > 0
+
+
+# -- choosing a stream -----------------------------------------------------
+
+def make_dual(path, tones=((440.0, "eng"), (880.0, "jpn")), seconds=4.0):
+    rate = 16000
+    container = av.open(str(path), mode="w")
+    streams = []
+    for freq, lang in tones:
+        s = container.add_stream("pcm_s16le", rate=rate)
+        s.layout = "mono"
+        if lang:
+            s.metadata["language"] = lang
+        streams.append((s, freq))
+    t = np.arange(int(seconds * rate), dtype=np.float32) / rate
+    for s, freq in streams:
+        pcm = (0.4 * np.sin(2 * np.pi * freq * t) * 32767).astype(np.int16)
+        frame = av.AudioFrame.from_ndarray(pcm.reshape(1, -1), format="s16",
+                                           layout="mono")
+        frame.rate = rate
+        for packet in s.encode(frame):
+            container.mux(packet)
+        for packet in s.encode(None):
+            container.mux(packet)
+    container.close()
+    return path
+
+
+@pytest.fixture
+def dual(tmp_path):
+    return make_dual(tmp_path / "dual.mkv")
+
+
+def hz_of(path, stream):
+    return dominant_hz(audio.decode_window(path, 0.0, 2.0, stream))
+
+
+def test_default_stream_is_the_first(dual):
+    assert abs(hz_of(dual, 0) - 440) < 10
+
+
+def test_a_chosen_index_decodes_that_stream(dual):
+    assert abs(hz_of(dual, 1) - 880) < 10
+    assert abs(dominant_hz(audio.language_sample(dual, 4.0, 2.0, stream=1)) - 880) < 10
+
+
+@pytest.mark.parametrize("want,index", [
+    (0, 0), (1, 1), (5, 0), ("ja", 1), ("en", 0), ("fr", 0),
+])
+def test_resolve_stream(dual, want, index):
+    assert audio.resolve_stream(dual, want) == index
+
+
+def test_language_codes_match_across_spellings(tmp_path):
+    path = make_dual(tmp_path / "two.mkv", tones=((440.0, "jpn"), (880.0, "eng")))
+    assert audio.resolve_stream(path, "ja") == 0
+    assert audio.resolve_stream(path, "en") == 1
+
+
+def test_untagged_streams_never_match_a_language(tmp_path):
+    path = make_dual(tmp_path / "u.mkv", tones=((440.0, None), (880.0, None)))
+    assert audio.resolve_stream(path, "ja") == 0
+
+
+def test_a_fallback_is_logged(dual, caplog):
+    with caplog.at_level("INFO", logger="scriptorium.audio"):
+        audio.resolve_stream(dual, 7)
+        audio.resolve_stream(dual, "fr")
+    assert len(caplog.records) == 2
+
+
+def test_decode_all_returns_the_whole_chosen_stream(dual):
+    got = audio.decode_all(dual, 1)
+    assert got.dtype == np.float32
+    assert abs(len(got) - 4 * audio.SAMPLE_RATE) < audio.SAMPLE_RATE * 0.1
+    assert abs(dominant_hz(got) - 880) < 10
+
+
+@pytest.mark.parametrize("stream,mapped", [(0, False), (1, True)])
+def test_ffmpeg_fallback_maps_a_non_default_stream(monkeypatch, stream, mapped):
+    seen = []
+
+    def fake_run(cmd, **kw):
+        seen.append(cmd)
+        with audio.wave.open(cmd[-1], "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(audio.SAMPLE_RATE)
+            w.writeframes(b"\0\0" * 100)
+
+    monkeypatch.setattr(audio.subprocess, "run", fake_run)
+    audio._decode_ffmpeg("x.mkv", 0.0, 1.0, stream)
+    assert ("0:a:1" in seen[0]) is mapped

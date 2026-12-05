@@ -10,6 +10,8 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from . import langs
+
 
 class ConfigError(ValueError):
     pass
@@ -72,6 +74,18 @@ def _llm_api(env):
         raise ConfigError(
             f"LLM_API must be one of {', '.join(LLM_APIS)}, got {raw!r}")
     return raw
+
+
+def _audio_stream(env):
+    raw = _get(env, "AUDIO_STREAM", "0").strip().lower()
+    if raw.isascii() and raw.isdigit():
+        return int(raw)
+    code = langs.normalize(raw)
+    if code is None:
+        raise ConfigError(
+            "AUDIO_STREAM must be a stream number or an ISO 639 code, "
+            f"got {raw!r}")
+    return code
 
 
 def _float(env, name, default):
@@ -154,6 +168,8 @@ class ModelCfg:
     # A full model used for speech->English when `name` is a turbo
     # checkpoint, which cannot translate.
     translate_model: str = ""
+    # 0-based index among the audio streams, or a normalised language code.
+    audio_stream: int | str = 0
 
 
 @dataclass(frozen=True)
@@ -313,6 +329,7 @@ def _build(env) -> Config:
             threads=_int(env, "THREADS", 6),
             beam_size=_int(env, "BEAM_SIZE", 5),
             translate_model=_get(env, "TRANSLATE_MODEL", ""),
+            audio_stream=_audio_stream(env),
         ),
         tags=TagsCfg(
             request=_list(env, "REQUEST_TAGS", ["subs:en", "subs:es", "subs:auto"]),
