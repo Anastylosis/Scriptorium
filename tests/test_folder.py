@@ -496,3 +496,18 @@ def test_stash_only_settings_are_named_not_silently_dropped(tmp_path):
 
 def test_an_ordinary_folder_config_has_nothing_to_warn_about(tmp_path):
     assert ignored_stash_settings(cfg_for(tmp_path)) == []
+
+
+def test_a_nested_mount_that_dropped_out_is_not_forgotten(tmp_path):
+    # The root is alive, so the per-root rule alone would prune these.
+    video(tmp_path / "local" / "stays.mkv")
+    shallow = video(tmp_path / "nfs" / "clip.mkv")
+    deep = video(tmp_path / "nfs" / "show" / "ep.mkv")
+    lib = library(tmp_path)
+    for p in (shallow, deep):
+        lib.ledger.record(p, *stat_of(p), ["auto"], True, [])
+    deep.unlink()
+    deep.parent.rmdir()
+    shallow.unlink()                    # /nfs is now an empty mountpoint
+    lib.poll()
+    assert set(lib.ledger.entries) == {str(shallow), str(deep)}

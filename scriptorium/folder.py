@@ -247,11 +247,14 @@ class FolderLibrary:
         Only under a root that produced at least one file this poll. A mount
         that has dropped out reads as an empty directory, not an error, and
         forgetting a library because its NFS server blinked would re-transcribe
-        every file on it when the mount came back.
+        every file on it when the mount came back. The same goes for a
+        mount nested under a live root, which shows as a directory that is
+        missing or empty; a stale entry costs a line in the ledger.
         """
         gone = [p for p in self.ledger.entries
                 if p not in seen
-                and any(Path(p).is_relative_to(r) for r in alive)]
+                and any(Path(p).is_relative_to(r) for r in alive)
+                and _has_entries(Path(p).parent)]
         if not gone:
             return
         for p in gone:
@@ -354,6 +357,14 @@ class FolderLibrary:
         name = os.path.basename(path)
         code = name.rpartition(MARKER)[2]
         log.warning("ignoring marker %s: %s", name, langs.reject_reason(code))
+
+
+def _has_entries(directory):
+    try:
+        with os.scandir(directory) as it:
+            return next(it, None) is not None
+    except OSError:
+        return False
 
 
 def sibling_captions(video):
