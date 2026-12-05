@@ -20,6 +20,7 @@ make check    # ruff + pytest, the same gate CI applies
 make image
 make pins     # requirements.txt must equal `pip freeze` in the built image
 make langs    # regenerate scriptorium/_langtable.py (generated, don't hand-edit)
+make smoke    # real speech through the built image, MODEL=tiny; CI runs it too
 ```
 
 ## Layout
@@ -42,6 +43,8 @@ captions.py   what Stash already has attached
 outcomes.py   per-target results; decides done vs failed, and rescan
 worker.py     the queue loop, indifferent to which library it is
 status.py     state store, status page, POST controls
+history.py    per-scene outcomes appended to STATE_DIR, served at /history
+privileges.py PUID/PGID: drop root before anything is written
 ```
 
 A cue is a plain `(start, end, text)` tuple. There is no Cue class.
@@ -140,12 +143,23 @@ These cause silent failures, not errors:
 - The SIGTERM handler raises `SystemExit` and does not log: the signal can
   land while the main thread holds the ring buffer's lock. `Worker.run`'s
   `finally` is what flushes the pending rescans.
+- A path that is not visible is tagged failed only while **another scene from
+  the same poll is visible right now**. Without that evidence nothing is
+  tagged and the poll stops: a wrong `PATH_TO` or a dropped mount used to
+  turn the whole queue into `subs:failed`.
+- `translate.is_transient` is the one place that decides a failure is worth
+  retrying, and it is only asked about the LLM call. A retried scene skips
+  `finish()` but still queues its rescan; the backoff lives in memory.
+- `clean(words=...)` takes the setting as a flag and never sniffs `.words`,
+  so output with `WORD_TIMESTAMPS` off cannot change.
+- `History.load()` runs after `bootstrap()`, which is what creates
+  `STATE_DIR` in folder mode. History never fails a scene or startup.
 - The faster-whisper import is lazy inside `Models.get()`, which is why the
   suite runs in seconds with no inference stack.
 
 ## Testing
 
-459 tests, ~7s, no network or model downloads. Audio tests synthesise real
+589 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing
