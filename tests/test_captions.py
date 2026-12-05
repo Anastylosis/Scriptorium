@@ -107,3 +107,17 @@ def test_probe_falls_back_when_the_field_is_missing():
 
 def test_captions_are_off_before_probing():
     assert Client("http://x").supports_captions is False
+
+
+def test_an_outage_at_the_probe_is_not_read_as_a_missing_field():
+    class Down(Client):
+        def execute(self, query, variables=None):
+            raise StashError("Stash HTTP 502: bad gateway")
+
+    c = Down("http://x")
+    try:
+        c.probe_captions()
+    except StashError:
+        pass
+    else:
+        raise AssertionError("an outage must fail startup, not disable captions")

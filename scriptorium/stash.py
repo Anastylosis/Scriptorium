@@ -87,6 +87,11 @@ class Client:
                 + CAPTION_FIELDS + " } } }")
             self.supports_captions = True
         except StashError as e:
+            # Only a Stash that answers the same query without the field has
+            # shown it lacks it; anything else is an outage, and deciding on
+            # one would turn the caption checks off until the next restart.
+            self.execute("query { findScenes(filter: {per_page: 1}) "
+                         "{ scenes { id } } }")
             self.supports_captions = False
             log.info("this Stash does not expose Scene.captions (%s); falling "
                      "back to checking the filesystem only", str(e)[:120])
@@ -106,10 +111,13 @@ class Client:
         except StashError as e:
             if self.scene_sort == "id":
                 raise
+            # Remembered only once id order has worked: a Stash that was
+            # merely down fails both, and must be asked for path order again.
+            scenes = self._queue(tag_ids, "id")
             log.info("this Stash will not sort scenes by path (%s); using id "
                      "order, which only spreads the rescans out", str(e)[:120])
             self.scene_sort = "id"
-            return self._queue(tag_ids, self.scene_sort)
+            return scenes
 
     def _queue(self, tag_ids, sort):
         # depth 0 deliberately does not descend the tag hierarchy.

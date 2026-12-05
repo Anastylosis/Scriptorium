@@ -54,3 +54,12 @@ def test_a_stash_that_is_simply_down_is_not_mistaken_for_an_old_one():
     with pytest.raises(StashError):
         c.find_tagged_scenes(["1"])
     assert c.sorts == ["path", "id"]
+
+
+def test_an_outage_does_not_cost_path_order_for_good():
+    c = Recorder(rejects=["path", "id"])
+    with pytest.raises(StashError):
+        c.find_tagged_scenes(["1"])
+    c.rejects = set()
+    c.find_tagged_scenes(["1"])
+    assert c.sorts[-1] == "path"
