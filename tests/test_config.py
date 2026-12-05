@@ -100,3 +100,29 @@ def test_a_watch_language_stash_could_not_attach_is_a_clear_error():
 def test_a_non_numeric_int_is_a_clear_error():
     with pytest.raises(config.ConfigError, match="THREADS"):
         config.from_env({"THREADS": "lots"})
+
+
+@pytest.mark.parametrize("raw,want", [
+    ("0", "false"), ("no", "false"), ("OFF", "false"), ("false", "false"),
+    ("1", "true"), ("yes", "true"), ("On", "true"), ("true", "true"),
+    ("AUTO", "auto"),
+])
+def test_tag_discovery_reads_booleans_like_every_other_flag(raw, want):
+    assert config.from_env({"TAG_DISCOVERY": raw}).tags.discover == want
+
+
+def test_an_unknown_tag_discovery_is_a_clear_error():
+    with pytest.raises(config.ConfigError, match="TAG_DISCOVERY"):
+        config.from_env({"TAG_DISCOVERY": "maybe"})
+
+
+@pytest.mark.parametrize("raw", ["0", "-5"])
+def test_a_batch_below_one_is_refused(raw):
+    with pytest.raises(config.ConfigError, match="OLLAMA_BATCH"):
+        config.from_env({"OLLAMA_BATCH": raw})
+
+
+def test_an_unknown_translate_mode_is_a_clear_error():
+    with pytest.raises(config.ConfigError, match="TRANSLATE_MODE"):
+        config.from_env({"TRANSLATE_MODE": "jsno"})
+    assert config.from_env({"TRANSLATE_MODE": "LINES"}).ollama.mode == "lines"

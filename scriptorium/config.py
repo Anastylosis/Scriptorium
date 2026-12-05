@@ -37,6 +37,35 @@ def _bool(env, name, default):
     return raw.lower() in ("1", "true", "yes", "on")
 
 
+def _discovery(env):
+    raw = _get(env, "TAG_DISCOVERY", "auto").lower()
+    if raw in ("1", "true", "yes", "on"):
+        return "true"
+    if raw in ("0", "false", "no", "off"):
+        return "false"
+    if raw == "auto":
+        return raw
+    raise ConfigError(
+        "TAG_DISCOVERY must be auto, true/1/yes/on or false/0/no/off, "
+        f"got {raw!r}")
+
+
+def _batch(env):
+    n = _int(env, "OLLAMA_BATCH", 20)
+    if n < 1:
+        raise ConfigError(f"OLLAMA_BATCH must be at least 1, got {n}")
+    return n
+
+
+def _translate_mode(env):
+    raw = _get(env, "TRANSLATE_MODE", "auto").lower()
+    if raw not in TRANSLATE_MODES:
+        raise ConfigError(
+            f"TRANSLATE_MODE must be one of {', '.join(TRANSLATE_MODES)}, "
+            f"got {raw!r}")
+    return raw
+
+
 def _float(env, name, default):
     raw = _get(env, name, None)
     if raw is None:
@@ -187,6 +216,7 @@ class Config:
     server: ServerCfg = field(default_factory=ServerCfg)
 
 
+TRANSLATE_MODES = ("auto", "json", "lines")
 ANNOTATE_MODES = ("none", "start", "end")
 OUTPUT_FORMATS = ("srt", "vtt")
 
@@ -260,7 +290,7 @@ def _build(env) -> Config:
         tags=TagsCfg(
             request=_list(env, "REQUEST_TAGS", ["subs:en", "subs:es", "subs:auto"]),
             request_explicit=_get(env, "REQUEST_TAGS", None) is not None,
-            discover=_get(env, "TAG_DISCOVERY", "auto").lower(),
+            discover=_discovery(env),
             create=_list(env, "CREATE_TAGS", ["subs:en"]),
             ignore=_list(env, "IGNORE_TAGS", []),
             done=_get(env, "DONE_TAG", "subs:done"),
@@ -269,9 +299,9 @@ def _build(env) -> Config:
         ollama=OllamaCfg(
             url=_get(env, "OLLAMA_URL", "").rstrip("/"),
             model=_get(env, "OLLAMA_MODEL", "translategemma:4b"),
-            batch=_int(env, "OLLAMA_BATCH", 20),
+            batch=_batch(env),
             pull=_bool(env, "OLLAMA_PULL", True),
-            mode=_get(env, "TRANSLATE_MODE", "auto"),
+            mode=_translate_mode(env),
         ),
         annotate=AnnotateCfg(
             mode=_get(env, "ANNOTATE", "end").lower(),
