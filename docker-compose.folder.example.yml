@@ -16,6 +16,9 @@ services:
       - WATCH_DIRS=/media
       # With no subs.<lang> marker anywhere, transcribe whatever is spoken.
       - WATCH_LANGS=auto
+      # Write subtitles as this user instead of root. Set both; see SECURITY.md.
+      # - PUID=1000
+      # - PGID=1000
       # Uncomment together with the ollama service below to enable
       # translation into languages Whisper cannot produce directly.
       # - OLLAMA_URL=http://ollama:11434

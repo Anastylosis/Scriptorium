@@ -76,6 +76,13 @@ def _float(env, name, default):
         raise ConfigError(f"{name} must be a number, got {raw!r}") from None
 
 
+def _numeric_id(env, name):
+    n = _int(env, name, None)
+    if n is not None and n < 0:
+        raise ConfigError(f"{name} must not be negative, got {n}")
+    return n
+
+
 def _list(env, name, default):
     raw = _get(env, name, None)
     if raw is None:
@@ -204,6 +211,13 @@ class ServerCfg:
 
 
 @dataclass(frozen=True)
+class IdentityCfg:
+    """The uid and gid the worker drops to after startup. None keeps root."""
+    puid: int | None = None
+    pgid: int | None = None
+
+
+@dataclass(frozen=True)
 class Config:
     stash: StashCfg = field(default_factory=StashCfg)
     watch: WatchCfg = field(default_factory=WatchCfg)
@@ -214,6 +228,7 @@ class Config:
     output: OutputCfg = field(default_factory=OutputCfg)
     run: RunCfg = field(default_factory=RunCfg)
     server: ServerCfg = field(default_factory=ServerCfg)
+    identity: IdentityCfg = field(default_factory=IdentityCfg)
 
 
 TRANSLATE_MODES = ("auto", "json", "lines")
@@ -323,5 +338,9 @@ def _build(env) -> Config:
         server=ServerCfg(
             host=_get(env, "HTTP_HOST", "0.0.0.0"),
             port=_int(env, "HTTP_PORT", 8088),
+        ),
+        identity=IdentityCfg(
+            puid=_numeric_id(env, "PUID"),
+            pgid=_numeric_id(env, "PGID"),
         ),
     )

@@ -2,7 +2,7 @@ import logging
 import signal
 import sys
 
-from . import config, logsetup, status
+from . import config, logsetup, privileges, status
 from .worker import Control, Worker
 
 log = logging.getLogger(__name__)
@@ -28,6 +28,8 @@ def main(argv=None):
         cfg = config.from_env()
     except config.ConfigError as e:
         log.error("configuration error: %s", e)
+        return 2
+    if not privileges.drop_privileges(cfg):
         return 2
 
     store = status.Store()

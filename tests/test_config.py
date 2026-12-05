@@ -41,6 +41,8 @@ def test_every_string_env_var_is_wired(name, path, value):
     ("POLL_SECONDS", ("run", "poll_seconds"), 30),
     ("HTTP_PORT", ("server", "port"), 9000),
     ("WATCH_MIN_AGE", ("watch", "min_age"), 5),
+    ("PUID", ("identity", "puid"), 1000),
+    ("PGID", ("identity", "pgid"), 1000),
 ])
 def test_every_int_env_var_is_wired(name, path, value):
     cfg = config.from_env({name: str(value)})

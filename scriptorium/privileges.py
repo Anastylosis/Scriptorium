@@ -1,0 +1,52 @@
+"""Drop root after startup so subtitles are not written root-owned on the host."""
+
+import logging
+import os
+
+log = logging.getLogger(__name__)
+
+
+def drop_privileges(cfg) -> bool:
+    """Returns False when a requested drop failed; the caller must stop."""
+    ident = cfg.identity
+    if ident.puid is None and ident.pgid is None:
+        return True
+    if os.geteuid() != 0:
+        log.warning("PUID/PGID are set but the process is not root (uid %d); ignoring them",
+                    os.geteuid())
+        return True
+    try:
+        # setgroups and setgid need root, so they come before setuid.
+        os.setgroups([])
+        if ident.pgid is not None:
+            os.setgid(ident.pgid)
+        if ident.puid is not None:
+            os.setuid(ident.puid)
+    except OSError as e:
+        log.error("could not drop privileges (PUID=%s PGID=%s): %s",
+                  ident.puid, ident.pgid, e)
+        return False
+    _check_writable(cfg)
+    return True
+
+
+def _check_writable(cfg):
+    ident = cfg.identity
+    uid = os.geteuid() if ident.puid is None else ident.puid
+    gid = os.getegid() if ident.pgid is None else ident.pgid
+    dirs = [("MODEL_DIR", cfg.model.directory)]
+    if cfg.watch.dirs:
+        dirs.append(("STATE_DIR", cfg.watch.state_dir))
+    for name, path in dirs:
+        if not os.access(_nearest_existing(path), os.W_OK):
+            log.warning(
+                "%s %s is not writable by uid:gid %d:%d; chown the volume behind it "
+                "to %d:%d or the first write will fail",
+                name, path, uid, gid, uid, gid)
+
+
+def _nearest_existing(path):
+    p = os.path.abspath(path)
+    while not os.path.exists(p) and os.path.dirname(p) != p:
+        p = os.path.dirname(p)
+    return p

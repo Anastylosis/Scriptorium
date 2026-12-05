@@ -48,8 +48,13 @@ overwrite an existing subtitle unless you set `REGENERATE`.
 
 It runs as root inside the container so that it can write into media
 directories owned by arbitrary users, which is the same posture as the
-official Stash image. If you would rather it did not, set `user:` in your
-compose file to a UID that can write to your library.
+official Stash image. Set `PUID` and `PGID` to drop to a UID and GID that can
+write to your library once startup is done; subtitles are then owned by that
+user on the host. Both must be set, or the group stays root. The model
+directory (and the state directory in folder mode) must be writable by that
+identity, or the worker logs a warning naming it. If you would rather it did
+not run as root at all, set `user:` in your compose file to a UID that can
+write to your library instead.
 
 ## Reporting a vulnerability
 
