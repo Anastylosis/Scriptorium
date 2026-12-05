@@ -132,12 +132,20 @@ These cause silent failures, not errors:
   log while holding the status lock.
 - `audio._resample` copies each chunk; `to_ndarray()` is a view into a buffer
   that is freed with the frame.
+- `translate.py` raises rather than falling back to the source text. A line
+  the LLM will not translate fails the target; substituting the original put
+  Japanese in `.en.srt` on a scene marked done.
+- `write()` asks `should_write` **per format**. Deciding once for the target
+  overwrote a hand-made `.srt` whenever the `.vtt` beside it was missing.
+- The SIGTERM handler raises `SystemExit` and does not log: the signal can
+  land while the main thread holds the ring buffer's lock. `Worker.run`'s
+  `finally` is what flushes the pending rescans.
 - The faster-whisper import is lazy inside `Models.get()`, which is why the
   suite runs in seconds with no inference stack.
 
 ## Testing
 
-401 tests, ~7s, no network or model downloads. Audio tests synthesise real
+459 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing
@@ -158,7 +166,7 @@ WATCH_MIN_AGE=0 MODEL=tiny RUN_ONCE=1`, and the ledger to read afterwards.
 - Backward compatibility matters; people are running this. `OVERWRITE` still
   means `REGENERATE=always`, and `REQUEST_TAGS` at the old shipped default is
   treated as copied rather than chosen.
-- Match the sibling repos (`../fss`, `../StashJanitor`): exact-pinned Actions,
+- Match the sibling repos (`../fss`, `../Custodian`): exact-pinned Actions,
   justified lint exclusions.
 
 ## Provenance marker
@@ -194,7 +202,8 @@ subtitle's provenance and outlives the container, and a dev image used to
 stamp whatever number the last release had left in the source.
 
 `docker/metadata-action` strips the `v`: git tag `v0.7.1`, image tag `0.7.1`.
-Release notes must use `steps.meta.outputs.version`, not `github.ref_name`.
+Release notes must use the stripped form (`${GITHUB_REF_NAME#v}` in
+`release.yml`), not `github.ref_name`.
 
 `docker-dev.yml` publishes `master` and `sha-<short>` images for trying a
 change on a real Stash before cutting a version.

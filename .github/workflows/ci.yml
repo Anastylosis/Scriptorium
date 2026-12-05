@@ -26,5 +26,5 @@ jobs:
       python-version: '3.12'
       coverage-source: scriptorium
 
-# Image builds live in docker.yml (branch and sha tags) and release.yml
+# Image builds live in docker-dev.yml (branch and sha tags) and release.yml
 # (version tags), so they are not duplicated here.
