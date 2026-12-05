@@ -189,3 +189,13 @@ def test_the_batch_is_flushed_when_the_queue_is_abandoned(monkeypatch):
     monkeypatch.setattr(w, "process_scene", one_then_pause)
     w.run()
     assert client.scans == [["/data/d0"]]
+
+
+def test_the_scan_is_asked_for_even_when_the_outcome_cannot_be_recorded(monkeypatch):
+    # The redo finds the file already there and would have nothing to scan.
+    def boom(scene_id, ids):
+        raise RuntimeError("stash is down")
+
+    monkeypatch.setattr(Client, "set_scene_tags", boom)
+    client = run_once(monkeypatch, scene_with(), written())
+    assert client.scans == [["/data"]]

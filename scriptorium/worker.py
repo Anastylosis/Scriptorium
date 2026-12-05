@@ -469,10 +469,12 @@ class Worker:
                     continue
                 parent = self.library.parent_of(scene)
                 remaining[parent] -= 1
+                # Queued first: the file is on disk whether or not the outcome
+                # gets recorded, and the redo would find nothing new to scan.
+                if result.needs_scan:
+                    pending_scans.add(parent)
                 try:
                     self.library.finish(scene, result)
-                    if result.needs_scan:
-                        pending_scans.add(parent)
                 except Exception as e:
                     log.error("  could not record the outcome: %s", e)
                 # Nothing more is coming for this directory, so it will not
