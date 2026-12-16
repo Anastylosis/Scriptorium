@@ -415,3 +415,24 @@ def test_a_scrubbed_outage_is_still_transient(monkeypatch):
         c.chat("hi")
     assert "sk-secret" not in str(exc.value)
     assert is_transient(exc.value)
+
+
+def test_a_reply_cut_off_inside_think_is_not_the_translation():
+    # A reasoning model that hit its token limit never closes <think>; the
+    # reasoning must not be handed back as the subtitle.
+    client, _ = make(["<think>The user wants a translation of the line. Let me"])
+    with pytest.raises(TranslateError, match="empty reply"):
+        client._single("one", "en", "es", "English", "Spanish", 0)
+
+
+def test_a_batch_cut_off_inside_think_falls_back_and_fails_the_line():
+    truncated = "<think>1. hmm\n2. still thinking"
+    client, _ = make([truncated, truncated, truncated, truncated],
+                     TRANSLATE_MODE="lines")
+    with pytest.raises(TranslateError):
+        client.translate(CUES, "en", "es")
+
+
+def test_text_before_an_unclosed_think_block_is_kept():
+    from scriptorium.translate import strip_think
+    assert strip_think("<think>a</think>Hola<think>cut off") == "Hola"

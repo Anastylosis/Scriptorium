@@ -55,7 +55,10 @@ def strip_think(reply: str) -> str:
     """Drop a reasoning model's <think> block, which is not the translation.
     A reply cut to its closing tag (the opener sat in the template) too."""
     reply = _THINK.sub("", reply)
-    return re.split(r"</think>", reply, flags=re.IGNORECASE)[-1].strip()
+    reply = re.split(r"</think>", reply, flags=re.IGNORECASE)[-1]
+    # An opener with no closer is a reply cut off at the token limit: what
+    # follows it is reasoning, never the translation.
+    return re.split(r"<think>", reply, flags=re.IGNORECASE)[0].strip()
 
 
 def resolve_mode(cfg) -> str:
