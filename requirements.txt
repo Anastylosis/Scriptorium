@@ -19,7 +19,7 @@ huggingface_hub==2.4.0
 idna==3.19
 numpy==2.5.3
 onnxruntime==1.32.0
-packaging==26.3
+packaging==26.4
 protobuf==7.36.2
 PyYAML==6.0.3
 setuptools==84.1.0
