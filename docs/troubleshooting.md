@@ -43,6 +43,17 @@ mount one. The log shown on the status page only holds the last 200 lines and
 is gone after a restart. A scene that failed with `language detection too
 uncertain` was stopped by `MIN_LANG_CONFIDENCE`; lower it or set it to 0.
 
+## `shares its subtitle name with <other video>`
+
+Two videos in one directory with the same name apart from the extension
+(`clip.mkv` and `clip.mp4`) both want `clip.<lang>.srt`. That is the only name
+Stash, Cove and the usual players pair with either of them — `clip.mkv.en.srt`
+belongs to no video — so the second would overwrite the first. The video whose
+filename sorts first gets the subtitle; the other is refused with this reason
+(the scene ends failed, nothing is written) rather than replace it. Stash and
+Cove attach `clip.en.srt` to both videos, so the one file serves the pair.
+Rename one video if they really are different content.
+
 ## `Stash HTTP 401`
 
 Authentication is on. Generate an API key in Settings → Security and set

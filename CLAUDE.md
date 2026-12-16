@@ -105,6 +105,13 @@ These cause silent failures, not errors:
   register our `foo.en.srt`. `captions.registered` is therefore exact, while
   `existing_file` keeps the equivalence for "already covered". Cove stores the
   literal `languageCode` too.
+- Stash's `AssociateCaptions` matches a caption to every video whose path
+  starts with the caption's name minus language and extension, so
+  `foo.mkv.en.srt` matches nothing and `foo.en.srt` serves `foo.mp4` and
+  `foo.mkv` alike. No spelling gives a second video of the same stem its own
+  caption, hence `subtitles.stem_rival`: the later-sorting video is refused
+  (`UNSUPPORTED`) when it would write. Cove's matching was not tested; it is
+  assumed to behave the same, as its caption suffix parsing does.
 - A caption attaches only when a scan **walks the subtitle file itself**.
   `task_scan.go` rejects `.srt`/`.vtt` in the scan filter and calls
   `AssociateCaptions` from that rejection branch; `scene.ScanHandler` only
@@ -229,7 +236,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 
 ## Testing
 
-708 tests, ~7s, no network or model downloads. Audio tests synthesise real
+711 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing

@@ -165,6 +165,10 @@ class Worker:
             return True
         return subtitles.should_write(dest, self.cfg.run.regenerate)
 
+    def _video_extensions(self):
+        from .config import WatchCfg
+        return set(WatchCfg().extensions) | set(self.cfg.watch.extensions)
+
     def process_scene(self, scene):
         self._written = set()
         self._stale = set(scene.get("stale") or ())
@@ -274,6 +278,16 @@ class Worker:
                    else "exists")
             log.info("  %s.%s %s, skipping", lang, "/".join(formats), why)
             return outcomes.Target(lang, outcomes.SKIPPED, why)
+        # Only reached when something would be written: a file already there
+        # is the owner's, and skipping it above is the quiet answer.
+        rival = subtitles.stem_rival(local, self._video_extensions())
+        if rival is not None:
+            log.error("  %s would share %s with %s and overwrite it; "
+                      "not writing", local.name,
+                      subtitles.dest_for(local, lang, pending[0]).name, rival.name)
+            return outcomes.Target(
+                lang, outcomes.UNSUPPORTED,
+                f"shares its subtitle name with {rival.name}")
         dest = subtitles.dest_for(local, lang, pending[0])
 
         # The library may already carry this language under another spelling

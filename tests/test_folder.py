@@ -578,3 +578,51 @@ def test_a_changed_video_keeps_a_hand_made_subtitle(tmp_path, monkeypatch):
     w.models = Second()
     _run_once(w)
     assert srt.read_text().endswith("mine\n\n")
+
+
+# -- two videos sharing a stem --------------------------------------------
+
+def _results(w):
+    """{video name: first target's action} for everything queued."""
+    return {os.path.basename(s["id"]): w.process_scene(s).targets[0]
+            for s in w.library.poll()}
+
+
+def test_the_later_of_two_videos_with_one_stem_writes_nothing(
+        tmp_path, monkeypatch):
+    # foo.<lang>.srt is the only name either library attaches, so the one that
+    # sorts later has nowhere to write, whichever the queue runs first.
+    video(tmp_path / "clip.mkv")
+    video(tmp_path / "clip.mp4")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    scenes = {os.path.basename(s["id"]): s for s in w.library.poll()}
+    got = w.process_scene(scenes["clip.mp4"]).targets[0]
+    assert got.action == outcomes.UNSUPPORTED
+    assert "clip.mkv" in got.detail
+    assert not list(tmp_path.glob("*.srt"))
+    assert w.process_scene(scenes["clip.mkv"]).targets[0].action == outcomes.WRITTEN
+    # With the owner's file on disk the later one just finds it there.
+    assert w.process_scene(scenes["clip.mp4"]).targets[0].action == outcomes.SKIPPED
+    assert [p.name for p in tmp_path.glob("*.srt")] == ["clip.en.srt"]
+
+
+def test_a_refused_duplicate_does_not_overwrite_even_under_if_ours(
+        tmp_path, monkeypatch):
+    video(tmp_path / "clip.mkv")
+    video(tmp_path / "clip.mp4")
+    ours = tmp_path / "clip.en.srt"
+    ours.write_text("1\n00:00:01,000 --> 00:00:03,000\nfirst [scriptorium]\n\n")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en",
+                      REGENERATE="if-ours")
+    scenes = {os.path.basename(s["id"]): s for s in w.library.poll()}
+    got = w.process_scene(scenes["clip.mp4"]).targets[0]
+    assert got.action == outcomes.UNSUPPORTED
+    assert "first" in ours.read_text()
+
+
+def test_a_neighbour_that_is_not_a_video_is_no_rival(tmp_path, monkeypatch):
+    video(tmp_path / "clip.mp4")
+    (tmp_path / "clip.jpg").write_text("x")
+    (tmp_path / "clip.nfo").write_text("x")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    assert _results(w)["clip.mp4"].action == outcomes.WRITTEN

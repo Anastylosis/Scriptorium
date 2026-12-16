@@ -158,6 +158,30 @@ def dest_for(video: Path, lang: str, ext: str = "srt") -> Path:
     return video.parent / f"{stem}.{lang}.{ext}"
 
 
+def stem_rival(video: Path, extensions) -> Path | None:
+    """The video that owns the subtitle name this one would write, if not this one.
+
+    `foo.mp4` and `foo.mkv` both want `foo.<lang>.srt`, and no other name
+    attaches: Stash and Cove match a caption by dropping its suffixes, so
+    `foo.mkv.en.srt` belongs to no video. The one whose filename sorts first
+    owns the name, which keeps the choice the same whatever order a queue
+    runs in.
+    """
+    stem = video.with_suffix("").name
+    exts = {"." + e.lstrip(".").lower() for e in extensions}
+    try:
+        names = os.listdir(video.parent)
+    except OSError:
+        return None
+    rivals = [n for n in names
+              if n != video.name and Path(n).suffix.lower() in exts
+              and Path(n).with_suffix("").name == stem]
+    first = min(rivals, default=None)
+    if first is not None and first < video.name:
+        return video.parent / first
+    return None
+
+
 @dataclass(frozen=True)
 class Provenance:
     tool: str = "scriptorium"
