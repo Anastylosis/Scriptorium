@@ -52,8 +52,6 @@ def test_every_string_env_var_is_wired(name, path, value):
 ])
 def test_every_int_env_var_is_wired(name, path, value):
     env = {name: str(value)}
-    if name == "PGID":
-        env["PUID"] = "1000"    # PGID alone is refused
     cfg = config.from_env(env)
     section, field = path
     assert getattr(getattr(cfg, section), field) == value

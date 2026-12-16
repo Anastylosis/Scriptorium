@@ -11,6 +11,9 @@ def drop_privileges(cfg) -> bool:
     ident = cfg.identity
     if ident.puid is None and ident.pgid is None:
         return True
+    if ident.puid is None:
+        log.warning("PGID is set without PUID: subtitles will still be owned "
+                    "by root. Set PUID too.")
     if os.geteuid() != 0:
         log.warning("PUID/PGID are set but the process is not root (uid %d); ignoring them",
                     os.geteuid())

@@ -121,12 +121,9 @@ def _numeric_id(env, name):
 
 
 def _identity(env):
-    puid, pgid = _numeric_id(env, "PUID"), _numeric_id(env, "PGID")
-    if pgid is not None and puid is None:
-        # Alone, PGID changes the group and leaves the files owned by root.
-        raise ConfigError("PGID needs PUID: alone it leaves the subtitles "
-                          "owned by root")
-    return IdentityCfg(puid=puid, pgid=pgid)
+    # PGID alone is allowed (it ran before PUID/PGID were checked);
+    # privileges warns that the files stay owned by root.
+    return IdentityCfg(puid=_numeric_id(env, "PUID"), pgid=_numeric_id(env, "PGID"))
 
 
 def _list(env, name, default):

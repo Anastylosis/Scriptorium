@@ -22,7 +22,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 | `HTTP_HOST` | `0.0.0.0` | Status page bind address — see [SECURITY.md](../SECURITY.md#the-status-page) |
 | `HTTP_PORT` | `8088` | Status page port |
 | `PUID` | unset | Run as this UID after startup, so subtitles are not root-owned. Needs the container to start as root; unset keeps root |
-| `PGID` | unset | Group to run as. Needs `PUID`: set alone it is refused, because the files would stay owned by root — see [SECURITY.md](../SECURITY.md#filesystem) |
+| `PGID` | unset | Group to run as. Set it with `PUID`: alone it is accepted with a startup warning, because the files stay owned by root — see [SECURITY.md](../SECURITY.md#filesystem) |
 
 ## Transcription
 

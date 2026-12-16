@@ -43,10 +43,15 @@ def test_both_set_drops_groups_then_gid_then_uid(monkeypatch, tmp_path):
     assert calls.calls == [("setgroups", []), ("setgid", 1001), ("setuid", 1000)]
 
 
-def test_pgid_alone_is_refused_rather_than_leaving_uid_0(tmp_path):
-    # Dropping only the group still wrote every subtitle as root.
-    with pytest.raises(config.ConfigError, match="PGID needs PUID"):
-        cfg_for(tmp_path, PGID="1001")
+def test_pgid_alone_warns_and_keeps_running(monkeypatch, tmp_path, caplog):
+    # Refusing would stop containers that ran this way before; the files stay
+    # root-owned, so say so.
+    calls = Syscalls(monkeypatch)
+    with caplog.at_level("WARNING"):
+        assert privileges.drop_privileges(cfg_for(tmp_path, PGID="1001")) is True
+    assert ("setgid", 1001) in calls.calls
+    assert not any(c[0] == "setuid" for c in calls.calls)
+    assert "PGID is set without PUID" in caplog.text
 
 
 def test_only_uid_set_changes_only_the_user(monkeypatch, tmp_path):
