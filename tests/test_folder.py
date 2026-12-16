@@ -1414,3 +1414,21 @@ def test_a_pending_record_missing_a_field_is_dropped(tmp_path, rec):
     led = tmp_path / "ledger.json"
     led.write_text(json.dumps({"/m/a.mkv": {"pending": rec}}))
     assert Ledger(led).load().pending == {}
+
+
+def test_a_subtitle_is_recorded_before_it_is_written(tmp_path, monkeypatch):
+    # A kill between the write and its record left a file nobody tracked.
+    from scriptorium import subtitles as subs_mod
+    video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    seen = []
+    real = subs_mod.write_text
+
+    def spy(text, dest):
+        if dest.suffix == ".srt":
+            rec = w.library.ledger.pending.get(str(tmp_path / "clip.mkv"))
+            seen.append(bool(rec) and str(dest) in rec["wrote"])
+        return real(text, dest)
+    monkeypatch.setattr(subs_mod, "write_text", spy)
+    w.process_scene(w.library.poll()[0])
+    assert seen == [True]
