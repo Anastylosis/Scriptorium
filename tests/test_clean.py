@@ -404,3 +404,45 @@ def test_a_segment_with_unusable_words_still_splits():
     w = [word(None, None, "x")]
     out = s.clean([wseg(w, start=0.0, end=25.0, text=SENTENCES)], words=True)
     assert len(out) > 1
+
+
+# -- full-width text is counted in columns ---------------------------------
+
+def cols(text):
+    return s._cols(text)
+
+
+def test_columns_count_wide_characters_twice_and_latin_once():
+    assert cols("abc") == 3 and cols("あいう") == 6 and cols("aあ") == 3
+    assert cols("ｱｲｳ") == 3          # half-width katakana is one column each
+
+
+def test_a_54_character_japanese_segment_is_split_not_cut_to_seven_seconds():
+    # 108 columns: over two lines, though only 54 characters.
+    jp = "これは短い文です。" * 6
+    assert len(jp) < s.MAX_CUE_CHARS < cols(jp)
+    out = s.clean([seg(0.0, 20.0, jp)])
+    assert len(out) > 1
+    assert "".join(texts(out)) == jp
+    assert all(cols(t) <= s.MAX_CUE_CHARS for t in texts(out))
+
+
+def test_unbroken_wide_text_is_split_in_even_column_widths():
+    blob = "あ" * 100
+    out = s.clean([seg(0.0, 20.0, blob)])
+    assert "".join(texts(out)) == blob
+    assert all(cols(t) <= s.MAX_CUE_CHARS for t in texts(out))
+    assert max(map(len, texts(out))) - min(map(len, texts(out))) <= 1
+
+
+def test_word_timed_wide_text_is_split_by_columns_too():
+    ws = [word(i * 0.3, i * 0.3 + 0.3, "これは短い文です。") for i in range(6)]
+    out = s.clean([wseg(ws)], words=True)
+    assert len(out) > 1
+    assert all(cols(t) <= s.MAX_CUE_CHARS for t in texts(out))
+
+
+def test_latin_text_splits_exactly_as_before():
+    text = "word " * 17 + "word"
+    assert len(text) == cols(text) == 89
+    assert s._split_text(text) == [" ".join(["word"] * 9)] * 2

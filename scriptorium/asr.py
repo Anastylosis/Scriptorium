@@ -2,6 +2,7 @@
 
 import logging
 import re
+import unicodedata
 
 from . import audio
 from .outcomes import Blocked
@@ -33,7 +34,9 @@ CJK_WEIGHT = 3
 CJK = re.compile("[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0002fa1f]")
 # Roughly one frame at 25fps: enough that two cues never render stacked.
 CUE_GAP_SECONDS = 0.04
-# Two 42-character lines. Without word timings a split is timed by length.
+# Two 42-column lines. Counted in terminal columns, so a full-width CJK
+# character is two: 84 of them would be 168 columns of screen. Without word
+# timings a split is timed by length.
 MAX_CUE_CHARS = 84
 SENTENCE_END = ".?!…。？！"
 CLOSERS = "\"'”’)»」』"
@@ -67,6 +70,21 @@ def whisper_translates(name: str) -> bool:
     return "turbo" not in name.lower()
 
 
+def _cols(text):
+    """Display columns: East Asian Wide and Fullwidth characters take two."""
+    return len(text) + sum(unicodedata.east_asian_width(c) in "WF" for c in text)
+
+
+def _fit(text, limit):
+    """How many leading characters of `text` fit in `limit` columns (at least 1)."""
+    used = 0
+    for i, c in enumerate(text):
+        used += _cols(c)
+        if used > limit:
+            return max(i, 1)
+    return len(text)
+
+
 def _reading_seconds(text):
     n = len(text) + (CJK_WEIGHT - 1) * len(CJK.findall(text))
     return n / READING_CPS + READING_PAD
@@ -78,20 +96,22 @@ def _reading_limit(text):
 
 
 def _split_text(text):
-    """Break text into pieces of at most MAX_CUE_CHARS: at sentence ends, else
-    clause marks, else spaces, else anywhere (unspaced scripts)."""
+    """Break text into pieces of at most MAX_CUE_CHARS columns: at sentence
+    ends, else clause marks, else spaces, else anywhere (unspaced scripts)."""
     pieces = []
-    while len(text) > MAX_CUE_CHARS:
+    while _cols(text) > MAX_CUE_CHARS:
         cut = 0
+        reach = _fit(text, MAX_CUE_CHARS) + 1
         for rx in (SENTENCE_RE, CLAUSE_RE):
-            ends = [m.end() for m in rx.finditer(text, 0, MAX_CUE_CHARS + 1)
-                    if len(text[:m.end()].strip()) <= MAX_CUE_CHARS]
+            ends = [m.end() for m in rx.finditer(text, 0, reach)
+                    if _cols(text[:m.end()].strip()) <= MAX_CUE_CHARS]
             if ends:
                 cut = ends[-1]
                 break
         if not cut:
-            # Even pieces, so 90 characters do not become 84 and 6.
-            size = -(-len(text) // -(-len(text) // MAX_CUE_CHARS))
+            # Even pieces, so 90 columns do not become 84 and 6.
+            width = _cols(text)
+            size = _fit(text, -(-width // -(-width // MAX_CUE_CHARS)))
             cut = text.rfind(" ", 1, size + 1)
             if cut <= 0:
                 cut = size
@@ -109,11 +129,11 @@ def _split_segment(start, end, text):
     if len(pieces) < 2:
         return [(start, end, text)]
     span = min(end - start, 2 * _reading_seconds(text))
-    total, done, parts = sum(map(len, pieces)), 0, []
+    total, done, parts = sum(map(_cols, pieces)), 0, []
     for piece in pieces:
         parts.append((start + span * done / total,
-                      start + span * (done + len(piece)) / total, piece))
-        done += len(piece)
+                      start + span * (done + _cols(piece)) / total, piece))
+        done += _cols(piece)
     return parts
 
 
@@ -127,18 +147,18 @@ def _usable_words(s):
 
 
 def _split_words(words):
-    """Break words into runs of at most MAX_CUE_CHARS, as (start, end, text).
+    """Break words into runs of at most MAX_CUE_CHARS columns, as (start, end, text).
 
     Pieces are joined exactly as given: unspaced languages carry no spaces in
     `.word`, and spaced ones carry their own leading space.
     """
     parts = []
     while words:
-        if len("".join(w.word for w in words).strip()) <= MAX_CUE_CHARS:
+        if _cols("".join(w.word for w in words).strip()) <= MAX_CUE_CHARS:
             cut = len(words)
         else:
             fits = [i for i in range(1, len(words))
-                    if len("".join(w.word for w in words[:i]).strip()) <= MAX_CUE_CHARS]
+                    if _cols("".join(w.word for w in words[:i]).strip()) <= MAX_CUE_CHARS]
             if not fits:
                 cut = 1
             else:
@@ -197,9 +217,9 @@ def clean(segments, on_progress=None, words=False):
             w = _usable_words(s)
             if w:
                 cues = ([(w[0].start, w[-1].end, text)]
-                        if len(text) <= MAX_CUE_CHARS else _split_words(w)) or cues
+                        if _cols(text) <= MAX_CUE_CHARS else _split_words(w)) or cues
                 timed = True
-        if not timed and len(text) > MAX_CUE_CHARS:
+        if not timed and _cols(text) > MAX_CUE_CHARS:
             cues = _split_segment(s.start, s.end, text)
         for start, end, cue_text in cues:
             # Word-timed ends are real, so only the broadcast ceiling applies.

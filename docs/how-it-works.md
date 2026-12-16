@@ -69,7 +69,8 @@ starts sooner. Short text gets less than 7: a cue stays up for its length at
 is gone in about 1.5 seconds. Chinese, Japanese and similar characters count
 as three, since each carries more.
 
-A segment longer than 84 characters (two 42-column lines) is split into
+A segment longer than 84 columns (two 42-column lines; a Japanese or Chinese
+character is two columns, a Latin one is one) is split into
 consecutive cues, after sentence punctuation where there is any, then after
 commas, then at spaces, then anywhere for languages written without spaces.
 The segment's time is shared out in proportion to each piece's length, so
@@ -80,8 +81,8 @@ this is an estimate: where the words fall inside a sentence is not known.
 
 Set `WORD_TIMESTAMPS=true` to recover the true end instead of bounding it.
 faster-whisper then reports when each word was spoken, and a cue starts at its
-first word and ends at its last. A cue longer than 84 characters (two 42-column
-lines) is also split into consecutive cues, each timed from its own words,
+first word and ends at its last. A cue longer than 84 columns (two 42-column
+lines, counting full-width characters twice) is also split into consecutive cues, each timed from its own words,
 breaking after sentence punctuation where there is any and at the longest
 pause otherwise. The 7-second ceiling, 1.2-second floor and trimming still
 apply as a backstop; the reading-speed limit does not, because the word

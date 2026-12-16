@@ -225,6 +225,9 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
   `finish()` but still queues its rescan; the backoff lives in memory.
 - `clean(words=...)` takes the setting as a flag and never sniffs `.words`,
   so output with `WORD_TIMESTAMPS` off cannot change.
+- `MAX_CUE_CHARS` is 84 terminal **columns** (`asr._cols`: East Asian Wide and
+  Fullwidth count two), so a 54-character Japanese segment splits. Latin
+  splits are byte-for-byte what character counting gave.
 - The reading-speed cap and the proportional split of long segments apply
   only to cues **without** word timings. Word-timed ends are real, so a held
   note keeps its length; and the split's span is bounded by twice the text's
@@ -236,7 +239,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 
 ## Testing
 
-711 tests, ~7s, no network or model downloads. Audio tests synthesise real
+716 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing
