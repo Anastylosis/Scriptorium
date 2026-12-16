@@ -81,7 +81,10 @@ tuple; there is no Cue class.
   queue-time stat would match again when the mount returns and bury the file.
 - A changed video re-queues with `stale`, the files its old entry wrote; the
   worker redoes those carrying our marker whatever `REGENERATE` says, or under
-  `never` the old content's subtitle would stay, forgotten by the ledger.
+  `never` the old content's subtitle would stay, forgotten by the ledger. One
+  the redo did not replace stays in the entry's `stale` until it is rewritten
+  (a failed redo), and is deleted when the scene succeeds without producing it
+  (the language is gone).
 - `outcomes.Scene.wrote` exists because the ledger cannot rebuild what landed
   from the targets: the salvaged transcript is written under a language nobody
   asked for, by a target that then failed.
@@ -254,7 +257,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-742 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+746 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

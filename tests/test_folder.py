@@ -680,6 +680,81 @@ def test_a_hand_made_transcript_is_still_a_translation_source(
     assert "EN:mio" in (tmp_path / "clip.en.srt").read_text()
 
 
+class Failing(Models):
+    def transcribe(self, path, language, task="transcribe", model=None,
+                   on_progress=None):
+        raise RuntimeError("decoder error")
+
+
+def test_a_failed_redo_does_not_forget_the_stale_subtitle(tmp_path, monkeypatch):
+    # The entry recorded only this run's files, so a later retry saw nothing
+    # stale, skipped the old subtitle as "exists" and recorded the file done.
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    _run_once(w)
+    srt = tmp_path / "clip.en.srt"
+    _change(path)
+    w.models = Failing()
+    _run_once(w)
+    entry = w.library.ledger.entries[str(path)]
+    assert entry["result"] == "failed"
+    assert entry["stale"] == [str(srt)]
+
+    w2 = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en",
+                       WATCH_RETRY_FAILED="1")
+    w2.models = Second()
+    _run_once(w2)
+    assert "second take" in srt.read_text()
+    entry = w2.library.ledger.entries[str(path)]
+    assert entry["result"] == "ok" and entry["stale"] == []
+
+
+def test_a_language_no_longer_produced_loses_its_stale_subtitle(
+        tmp_path, monkeypatch):
+    # `auto` on a changed video that now speaks another language: the old
+    # clip.es.srt describes content that is gone and nothing would rewrite it.
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch)
+    w.models = Spoken("es", "viejo")
+    _run_once(w)
+    es, en = tmp_path / "clip.es.srt", tmp_path / "clip.en.srt"
+    assert es.exists()
+    _change(path)
+    w.models = Spoken("en", "new")
+    _run_once(w)
+    assert en.exists() and not es.exists()
+    assert w.library.ledger.entries[str(path)]["wrote"] == [str(en)]
+
+
+def test_a_stale_subtitle_that_fails_to_be_redone_is_not_deleted(
+        tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch)
+    w.models = Spoken("es", "viejo")
+    _run_once(w)
+    _change(path)
+    w.models = Failing()
+    _run_once(w)
+    assert "viejo" in (tmp_path / "clip.es.srt").read_text()
+
+
+def test_a_stale_salvage_that_is_not_a_target_is_replaced_under_if_ours(
+        tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en",
+                    REGENERATE="if-ours")
+    w.models = Spoken("es", "viejo")
+    _run_once(w)
+    _change(path)
+    w.models = Spoken("es", "nuevo")
+    _run_once(w)
+    en, es = tmp_path / "clip.en.srt", tmp_path / "clip.es.srt"
+    assert "EN:nuevo" in en.read_text()
+    assert "nuevo" in es.read_text() and "viejo" not in es.read_text()
+    assert sorted(w.library.ledger.entries[str(path)]["wrote"]) == [
+        str(en), str(es)]
+
+
 # -- two videos sharing a stem --------------------------------------------
 
 def _results(w):

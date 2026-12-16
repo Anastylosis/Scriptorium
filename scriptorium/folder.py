@@ -170,14 +170,17 @@ class Ledger:
         return all(Path(p).exists() for p in e.get("wrote") or [])
 
     def stale_wrote(self, path, size, mtime):
-        """Files an earlier run wrote for this video, once the video has changed
-        since: they describe content that is gone."""
+        """Files written for an older version of this video: they describe
+        content that is gone. Includes those an earlier redo failed to replace,
+        which the entry keeps until they are rewritten or removed."""
         e = self.entries.get(str(path))
-        if not e or (e.get("size") == size and int(e.get("mtime", -1)) == int(mtime)):
+        if not e:
             return []
-        return [Path(p) for p in e.get("wrote") or [] if Path(p).exists()]
+        changed = e.get("size") != size or int(e.get("mtime", -1)) != int(mtime)
+        paths = (e.get("wrote") or [] if changed else []) + (e.get("stale") or [])
+        return [Path(p) for p in dict.fromkeys(paths) if Path(p).exists()]
 
-    def record(self, path, size, mtime, requested, ok, wrote):
+    def record(self, path, size, mtime, requested, ok, wrote, stale=()):
         self.entries[str(path)] = {
             "size": size,
             "mtime": int(mtime),
@@ -185,6 +188,7 @@ class Ledger:
             "result": "ok" if ok else "failed",
             "run": self.run,
             "wrote": [str(p) for p in wrote],
+            "stale": [str(p) for p in stale],
             "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }
         self.save()
@@ -384,9 +388,15 @@ class FolderLibrary:
             return
         # The stat taken when the job was queued, not a fresh one: a file
         # that changed while we were transcribing it has not been done.
+        wrote = [str(p) for p in result.wrote if Path(p).exists()]
+        # Old subtitles the redo did not get to replace stay on the entry, or
+        # a later retry would find them "existing" and call the file done.
+        stale = [str(p) for p in scene.get("stale") or ()
+                 if Path(p).exists() and str(p) not in wrote
+                 and subtitles.looks_generated(p)]
         self.ledger.record(path, scene["size"], scene["mtime"],
                            self.targets_for(scene), result.ok,
-                           [p for p in result.wrote if Path(p).exists()])
+                           wrote + stale, stale)
 
     def flush(self, pending):
         # Nothing to tell: the player reads the folder we just wrote into.

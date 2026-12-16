@@ -229,8 +229,27 @@ class Worker:
                          for t in wanted)
         result = outcomes.Scene(targets=produced,
                                 wrote=tuple(sorted(self._written)))
+        if result.ok:
+            self._drop_unreplaced_stale()
         log.info("  %s", result.summary())
         return result
+
+    def _drop_unreplaced_stale(self):
+        """Remove our subtitles for the old video that nothing rewrote: the
+        language is no longer produced, and the ledger would otherwise lose
+        track of a file describing content that is gone."""
+        if self.cfg.run.dry_run:
+            return
+        for path in sorted(self._stale - self._written):
+            if not subtitles.looks_generated(path):
+                continue
+            try:
+                path.unlink()
+            except OSError as e:
+                log.warning("  could not remove outdated %s: %s", path.name, e)
+            else:
+                log.info("  removed %s: it described the video before it changed",
+                         path.name)
 
     def _require_writable(self, local, wanted):
         """Stop before the transcription, not after it: a destination nobody
