@@ -43,10 +43,10 @@ def test_both_set_drops_groups_then_gid_then_uid(monkeypatch, tmp_path):
     assert calls.calls == [("setgroups", []), ("setgid", 1001), ("setuid", 1000)]
 
 
-def test_only_gid_set_changes_only_the_group(monkeypatch, tmp_path):
-    calls = Syscalls(monkeypatch)
-    assert privileges.drop_privileges(cfg_for(tmp_path, PGID="1001")) is True
-    assert calls.calls == [("setgroups", []), ("setgid", 1001)]
+def test_pgid_alone_is_refused_rather_than_leaving_uid_0(tmp_path):
+    # Dropping only the group still wrote every subtitle as root.
+    with pytest.raises(config.ConfigError, match="PGID needs PUID"):
+        cfg_for(tmp_path, PGID="1001")
 
 
 def test_only_uid_set_changes_only_the_user(monkeypatch, tmp_path):

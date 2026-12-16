@@ -120,6 +120,15 @@ def _numeric_id(env, name):
     return n
 
 
+def _identity(env):
+    puid, pgid = _numeric_id(env, "PUID"), _numeric_id(env, "PGID")
+    if pgid is not None and puid is None:
+        # Alone, PGID changes the group and leaves the files owned by root.
+        raise ConfigError("PGID needs PUID: alone it leaves the subtitles "
+                          "owned by root")
+    return IdentityCfg(puid=puid, pgid=pgid)
+
+
 def _list(env, name, default):
     raw = _get(env, name, None)
     if raw is None:
@@ -429,8 +438,5 @@ def _build(env) -> Config:
             host=_get(env, "HTTP_HOST", "0.0.0.0"),
             port=_int(env, "HTTP_PORT", 8088),
         ),
-        identity=IdentityCfg(
-            puid=_numeric_id(env, "PUID"),
-            pgid=_numeric_id(env, "PGID"),
-        ),
+        identity=_identity(env),
     )
