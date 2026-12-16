@@ -253,6 +253,9 @@ def clean(segments, on_progress=None, words=False):
                         # with this one, and a sliver over it would overlap.
                         out.pop()
                         start, cue_text = p_start, _join(p_text, cue_text)
+                        # The segment may have started before the cue it
+                        # joins, so its end can fall before the new start.
+                        end = max(end, start + MIN_CUE_SECONDS)
                     else:
                         out[-1] = (p_start, start - CUE_GAP_SECONDS, p_text)
             out.append((start, end, cue_text))

@@ -500,3 +500,11 @@ def test_cues_never_overlap_when_segments_share_a_start():
                    seg(4.5, 6.0, "D")])
     assert all(a[1] <= b[0] for a, b in pairwise(out))
     assert " ".join(texts(out)).split() == ["A", "B", "C", "D"]
+
+
+def test_a_segment_starting_before_the_previous_one_does_not_end_before_it_starts():
+    # A start 2 s behind the previous cue's gave a merged cue (10, 9.2).
+    out = s.clean([seg(10, 12, "First line here."), seg(8.0, 8.5, "Second.")])
+    assert texts(out) == ["First line here. Second."]
+    start, end, _ = out[0]
+    assert start == 10 and end >= start + s.MIN_CUE_SECONDS
