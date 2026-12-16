@@ -261,13 +261,13 @@ def test_a_read_only_directory_already_covered_by_another_spelling(
     assert client.updates == [("1", ["d"])]
 
 
-def test_an_unloadable_translate_model_fails_only_that_target(tmp_path):
+def _translate_model_worker(tmp_path, tag_ids):
     from scriptorium import asr
     for n in ("a.mp4", "b.mp4"):
         (tmp_path / n).write_bytes(b"")
     sc = scenes("a.mp4", "b.mp4")
     for s in sc:
-        s["tags"] = [{"id": "j"}, {"id": "e"}]
+        s["tags"] = [{"id": i} for i in tag_ids]
     client = Batch(sc)
     w = worker(tmp_path, client, REGENERATE="if-ours",
                TRANSLATE_MODEL="large-v3")
@@ -277,18 +277,31 @@ def test_an_unloadable_translate_model_fails_only_that_target(tmp_path):
         done_id="d", failed_id="f")
 
     class Models(Cues):
+        loads = 0
+
         def detect_language(self, path, duration):
             return "ja", 1.0
 
-        def transcribe(self, path, language, task="transcribe", model=None,
-                       on_progress=None):
-            if model:
-                raise asr.ModelLoadError("could not load model large-v3")
-            return super().transcribe(path, language, task, model, on_progress)
+        def get(self, name=None):
+            Models.loads += 1
+            raise asr.ModelLoadError("could not load model large-v3")
 
     w.models = Models()
+    return w, client
+
+
+def test_an_unloadable_translate_model_blocks_before_anything_is_written(tmp_path):
+    w, client = _translate_model_worker(tmp_path, ["j", "e"])
+    assert w.run() == 1
+    assert client.updates == []                # nothing tagged failed
+    assert w.models.transcribed == 0
+    assert w.models.loads == 1                 # not retried per scene
+    assert not list(tmp_path.glob("*.srt"))
+    assert "large-v3" in w.store.snapshot()["stage"]
+
+
+def test_the_translate_model_is_not_loaded_for_a_scene_that_does_not_need_it(tmp_path):
+    w, _ = _translate_model_worker(tmp_path, ["j"])
     assert w.run() == 0
-    assert w.models.transcribed == 2           # each video once, not redone
-    assert (tmp_path / "b.ja.srt").exists()    # the queue was not stopped
-    assert all("f" in u[1] and "d" not in u[1] for u in client.updates)
-    assert len(client.updates) == 2
+    assert w.models.loads == 0
+    assert (tmp_path / "b.ja.srt").exists()

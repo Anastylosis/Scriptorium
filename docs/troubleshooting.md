@@ -111,8 +111,10 @@ A model that will not load says nothing about a particular scene, so it tags
 none. The status page shows an error (`could not load model ...`), nothing is
 tagged `subs:failed`, and the worker tries again on the next poll with every
 request still in place. Check the network route to Hugging Face, free space
-under `/models`, and `DEVICE`. If only `TRANSLATE_MODEL` will not load, just
-the scenes' English translation fails (`subs:failed`); the rest carry on.
+under `/models`, and `DEVICE`. `TRANSLATE_MODEL` is loaded before a scene
+that needs it is worked on, so when it will not load the poll stops the same
+way, with nothing written or tagged, until the model loads. A scene that does not
+need English never loads it.
 
 A folder that is not writable (`... is not writable by this container`) is
 told apart by its neighbours. If no queued scene sits in a writable folder,

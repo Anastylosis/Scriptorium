@@ -9,7 +9,7 @@ import time
 from collections import Counter
 
 from . import __version__, captions, langs, outcomes, subtitles, tags
-from .asr import ModelLoadError, Models, whisper_translates
+from .asr import Models, whisper_translates
 from .audio import probe_duration
 from .history import History
 from .library import open_library
@@ -237,6 +237,8 @@ class Worker:
         self.store.update(source_lang=src, lang_confidence=prob,
                           targets=resolved)
 
+        self._preload_translate_model(local, scene, src, resolved)
+
         cache = {}
         produced = tuple(self._attempt(local, scene, src, t, cache, duration)
                          for t in wanted)
@@ -246,6 +248,21 @@ class Worker:
             self._drop_unreplaced_stale()
         log.info("  %s", result.summary())
         return result
+
+    def _preload_translate_model(self, local, scene, src, langs_):
+        """Load TRANSLATE_MODEL before any target runs, when one will need it.
+
+        A model that will not load is the worker's fault, so it blocks the
+        poll with nothing written, as the main model does. Found out per
+        target it would fail every scene asking for English, and an earlier
+        target's files would already be on disk."""
+        name = self.cfg.model.translate_model
+        if not name or whisper_translates(self.cfg.model.name):
+            return
+        if any(lang == "en" and not langs.same_language(lang, src)
+               and not self._nothing_to_write(local, scene, lang)
+               for lang in langs_):
+            self.models.get(name)
 
     def _drop_unreplaced_stale(self):
         """Remove our subtitles for the old video that nothing rewrote: the
@@ -394,15 +411,9 @@ class Worker:
                                              on_progress=self._progress)
         elif route == "whisper-translate-alt":
             self.store.update(stage=f"translating {src} → en ({cfg.model.translate_model})")
-            try:
-                cues, _ = self.models.transcribe(
-                    local, src, "translate", model=cfg.model.translate_model,
-                    on_progress=self._progress)
-            except ModelLoadError as e:
-                # Only this target needs the second model; blocking would redo
-                # the earlier targets and starve the queue on every poll.
-                log.error("  %s FAILED: %s", lang, e)
-                return outcomes.Target(lang, outcomes.ERROR, str(e))
+            cues, _ = self.models.transcribe(
+                local, src, "translate", model=cfg.model.translate_model,
+                on_progress=self._progress)
         else:
             cues, salvage_new, why = self._via_llm(local, scene, src, lang,
                                                    cache, duration)
