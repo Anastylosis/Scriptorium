@@ -480,3 +480,10 @@ def test_the_waiting_hint_names_cove():
 def test_the_blind_hint_names_the_path_mapping():
     lib = CoveLibrary(cfg(), client=FakeCove())
     assert "PATH_FROM=/media" in lib.blind_hint("/media/x.mp4")
+
+
+def test_a_stale_failed_tag_is_removed_when_the_video_succeeds():
+    fake = FakeCove(videos=[video(1, "/media/a.mp4", tag_ids=[EN, FAILED])])
+    lib = library(fake)
+    lib.finish(lib.poll()[0], outcomes.Scene())
+    assert fake.videos[1]["tagIds"] == [DONE]

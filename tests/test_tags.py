@@ -243,3 +243,15 @@ def test_a_scene_deleted_mid_run_is_left_alone():
     w.library.finish({"id": "5", "tags": [{"id": en, "name": "subs:en"}]},
                      outcomes.Scene())
     assert client.updates == []
+
+
+def test_a_stale_failed_tag_is_dropped_when_the_scene_succeeds():
+    client, plan = plan_for(["subs:en"])
+    w = worker_with(plan, client)
+    en = next(iter(plan.requests))
+    scene = {"id": "5", "tags": [{"id": en, "name": "subs:en"}]}
+    client._scene_tags = [{"id": en, "name": "subs:en"},
+                          {"id": plan.failed_id, "name": "subs:failed"}]
+    w.library.finish(scene, outcomes.Scene())
+    _, written = client.updates[0]
+    assert written == [plan.done_id]

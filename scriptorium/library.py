@@ -162,8 +162,13 @@ class StashLibrary(TaggedLibrary):
         if current is None:
             log.info("  scene %s is gone from Stash, nothing to tag", scene["id"])
             return
-        keep = [t["id"] for t in current if t["id"] not in handled]
-        keep.append(self.done_id if result.ok else self.failed_id)
+        # The opposite outcome goes too: a subs:failed scene the user re-tagged
+        # would otherwise end up carrying both after it succeeds.
+        outcome, stale = ((self.done_id, self.failed_id) if result.ok
+                          else (self.failed_id, self.done_id))
+        keep = [t["id"] for t in current
+                if t["id"] not in handled and t["id"] != stale]
+        keep.append(outcome)
         self.client.set_scene_tags(scene["id"], sorted(set(keep)))
 
     def flush(self, pending):
@@ -308,8 +313,12 @@ class CoveLibrary(TaggedLibrary):
         if not self.client.add_video_tags(scene["id"], [outcome]):
             log.info("  video %s is gone from Cove, nothing to tag", scene["id"])
             return
+        # The opposite outcome too, when the poll saw it: a re-tagged
+        # subs:failed scene must not finish with both.
+        stale = self.failed_id if result.ok else self.done_id
         handled = [t["id"] for t in scene["tags"]
-                   if t["id"] in self.plan.requests and t["id"] != outcome]
+                   if (t["id"] in self.plan.requests or t["id"] == stale)
+                   and t["id"] != outcome]
         if handled:
             self.client.remove_video_tags(scene["id"], handled)
 
