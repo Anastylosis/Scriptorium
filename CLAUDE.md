@@ -202,7 +202,9 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   flushes pending rescans; a scene stopped mid-way queues its directory too,
   as `REGENERATE=never` would skip those files on the redo.
 - A dry run sees each scene once per process (`_dry_seen`), or it would
-  re-transcribe the queue every poll.
+  re-transcribe the queue every poll. A scene that was not visible or raised
+  is not marked seen, and the mount guard runs in a dry run too, so a wrong
+  `PATH_TO` gets its hint and the scenes are examined once the mount returns.
 
 ## Don't "simplify" these
 
@@ -263,7 +265,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-752 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+753 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

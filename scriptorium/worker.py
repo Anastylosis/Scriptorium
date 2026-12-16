@@ -665,6 +665,7 @@ class Worker:
                     break
                 self.store.update(queue=len(scenes) - i - 1)
                 result = outcomes.failed("unhandled error")
+                raised = False
                 try:
                     result = self.process_scene(scene)
                 except outcomes.Unwritable as e:
@@ -683,6 +684,7 @@ class Worker:
                     break
                 except Exception as e:
                     log.error("  FAILED: %s: %s", type(e).__name__, e)
+                    raised = True
                     result = outcomes.failed(f"{type(e).__name__}: {e}")
                     self.store.add_completed(
                         f"FAILED scene {scene['id']}: {type(e).__name__}")
@@ -693,14 +695,17 @@ class Worker:
                     if self._written:
                         pending_scans.add(self.library.parent_of(scene))
                     raise
-                if cfg.run.dry_run:
-                    self._dry_seen.add(scene["id"])
-                    continue
                 if (result.invisible and self.library.guards_mount
                         and not self._mount_alive(polled, scene)):
                     blind = self.library.blind_hint(self.library.to_local(scene))
                     log.error("%s; nothing tagged, trying again next poll", blind)
                     break
+                if cfg.run.dry_run:
+                    # Not seen: a file that was not there, or a scene that
+                    # raised, has not really been looked at.
+                    if not (result.invisible or raised):
+                        self._dry_seen.add(scene["id"])
+                    continue
                 self.history.record(scene, result)
                 parent = self.library.parent_of(scene)
                 remaining[parent] -= 1
