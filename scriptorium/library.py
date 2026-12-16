@@ -16,6 +16,10 @@ A library answers:
                        same-stem videos beside this one that are not asking
     owned_elsewhere(scene, path)
                        whether another video's record claims this file
+    held(scene)        files an unfinished attempt at this scene wrote and
+                       that are still its own (folder mode: the ledger)
+    wrote(scene, paths)
+                       note files as they are written, for `held`
     parent_of(scene)   the key rescans are batched under: the directory as
                        the library names it, or for Cove the video itself
     finish(scene, r)   record the outcome so it is not offered again
@@ -131,6 +135,14 @@ class TaggedLibrary:
 
     def owned_elsewhere(self, scene, path):
         return False
+
+    # No record outlives the process here; the worker's in-memory one is all
+    # there is.
+    def held(self, scene):
+        return []
+
+    def wrote(self, scene, paths):
+        pass
 
     def sleeping_siblings(self, local, scene):
         """Same-stem videos beside `local` that are not asking right now.

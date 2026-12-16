@@ -102,16 +102,34 @@ def ignored_stash_settings(cfg):
     return [name for name, set_ in checks if set_]
 
 
-def _well_formed(entry):
+def _finite(x):
     # NaN and infinity pass isinstance but make int(mtime) raise in handled().
-    # Checked here, not where they are used: a bad entry must not break every poll.
-    mtime = entry.get("mtime")
-    if not (isinstance(mtime, (int, float)) and not isinstance(mtime, bool)
-            and math.isfinite(mtime)):
-        return False
+    return (isinstance(x, (int, float)) and not isinstance(x, bool)
+            and math.isfinite(x))
+
+
+def _str_lists(entry, keys):
     return all(isinstance(entry.get(k, []), list)
                and all(isinstance(x, str) for x in entry.get(k, []))
-               for k in ("requested", "wrote", "stale"))
+               for k in keys)
+
+
+def _well_formed(entry):
+    # Checked here, not where they are used: a bad entry must not break every poll.
+    return _finite(entry.get("mtime")) and _str_lists(
+        entry, ("requested", "wrote", "stale"))
+
+
+def _pending_well_formed(rec):
+    return (isinstance(rec, dict) and _finite(rec.get("mtime"))
+            and _str_lists(rec, ("wrote", "stale")))
+
+
+def _exists(path):
+    try:
+        return Path(path).exists()
+    except OSError:
+        return False
 
 
 class Ledger:
@@ -121,46 +139,67 @@ class Ledger:
     grown, and the files it claims to have written are still there. A
     re-encode, a new `subs.<lang>` marker, or a deleted subtitle each put the
     video back in the queue on the next poll.
+
+    `pending` is the attempt in progress, written as each subtitle lands:
+    the video's stat when it was queued, the files written for that version,
+    and older ones still waiting to be replaced. It outlives a held retry, a
+    blocked poll and a restart, so the next attempt knows which files are its
+    own and which describe content that is gone, and finish() folds it into
+    the entry. On disk it is a `pending` field of the entry; an entry with
+    only that field is a video never finished yet.
     """
 
     def __init__(self, path):
         self.path = Path(path)
         self.entries = {}
+        self.pending = {}
         # Identifies this start-up: WATCH_RETRY_FAILED retries a failure
         # recorded by an earlier one, not on every poll of this one.
         self.run = secrets.token_hex(8)
 
     def load(self):
+        self.entries, self.pending = {}, {}
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                self.entries = {k: v for k, v in data.items()
-                                if isinstance(v, dict)}
-                bad = [k for k, v in self.entries.items() if not _well_formed(v)]
-                for k in bad:
-                    del self.entries[k]
-                if bad:
-                    # Re-detection for these files, not a poll that raises
-                    # every time.
-                    log.warning("dropped %d malformed ledger entr%s in %s",
-                                len(bad), "y" if len(bad) == 1 else "ies",
-                                self.path)
-            else:
-                log.warning("ignoring ledger %s: not a JSON object", self.path)
-                self.entries = {}
         except FileNotFoundError:
-            self.entries = {}
+            return self
         except (OSError, ValueError) as e:
             # Losing the ledger costs re-detection, not subtitles; refusing to
             # start over a corrupt bookkeeping file would cost more.
             log.warning("ignoring unreadable ledger %s: %s", self.path, e)
-            self.entries = {}
+            return self
+        if not isinstance(data, dict):
+            log.warning("ignoring ledger %s: not a JSON object", self.path)
+            return self
+        bad = 0
+        for k, v in data.items():
+            if not isinstance(v, dict):
+                continue
+            v = dict(v)
+            if "pending" in v:
+                rec = v.pop("pending")
+                if _pending_well_formed(rec):
+                    self.pending[k] = rec
+                else:
+                    bad += 1
+                if not v:
+                    continue
+            if _well_formed(v):
+                self.entries[k] = v
+            else:
+                bad += 1
+        if bad:
+            # Re-detection for these files, not a poll that raises every time.
+            log.warning("dropped %d malformed ledger entr%s in %s",
+                        bad, "y" if bad == 1 else "ies", self.path)
         return self
 
     def save(self):
+        data = {k: dict(v) for k, v in self.entries.items()}
+        for k, rec in self.pending.items():
+            data.setdefault(k, {})["pending"] = rec
         subtitles.write_text(
-            json.dumps(self.entries, ensure_ascii=False, sort_keys=True,
-                       indent=1),
+            json.dumps(data, ensure_ascii=False, sort_keys=True, indent=1),
             self.path)
 
     def handled(self, path, size, mtime, requested, retry_failed=False):
@@ -175,18 +214,60 @@ class Ledger:
             return False
         return all(Path(p).exists() for p in e.get("wrote") or [])
 
+    @staticmethod
+    def _same(rec, size, mtime):
+        return rec.get("size") == size and int(rec.get("mtime", -1)) == int(mtime)
+
     def stale_wrote(self, path, size, mtime):
         """Files written for an older version of this video: they describe
         content that is gone. Includes those an earlier redo failed to replace,
-        which the entry keeps until they are rewritten or removed."""
-        e = self.entries.get(str(path))
-        if not e:
+        which the entry keeps until they are rewritten or removed, and those
+        an unfinished attempt wrote for a version since replaced."""
+        e = self.entries.get(str(path)) or {}
+        rec = self.pending.get(str(path)) or {}
+        paths = (e.get("wrote") or [] if e and not self._same(e, size, mtime)
+                 else []) + (e.get("stale") or []) + (rec.get("stale") or [])
+        current = set()
+        if rec and not self._same(rec, size, mtime):
+            paths += rec.get("wrote") or []
+        elif rec:
+            # Rewritten for this version by an attempt not finished yet.
+            current = set(rec.get("wrote") or [])
+        return [Path(p) for p in dict.fromkeys(paths)
+                if p not in current and _exists(p)]
+
+    def held(self, path, size, mtime):
+        """What an unfinished attempt on this version of the video wrote."""
+        rec = self.pending.get(str(path))
+        if not rec or not self._same(rec, size, mtime):
             return []
-        changed = e.get("size") != size or int(e.get("mtime", -1)) != int(mtime)
-        paths = (e.get("wrote") or [] if changed else []) + (e.get("stale") or [])
-        return [Path(p) for p in dict.fromkeys(paths) if Path(p).exists()]
+        return [Path(p) for p in rec.get("wrote") or [] if _exists(p)]
+
+    def note_written(self, path, size, mtime, written, stale=()):
+        """Record files as an attempt writes them. A record for an older
+        version of the video keeps its files as stale; another video's
+        unfinished attempt loses any of them, since this one wrote it last."""
+        key, written = str(path), [str(p) for p in written]
+        rec = self.pending.get(key)
+        if rec is None or not self._same(rec, size, mtime):
+            old = rec or {}
+            rec = {"size": size, "mtime": int(mtime), "wrote": [],
+                   "stale": [p for p in dict.fromkeys(
+                       [*(old.get("stale") or []), *(old.get("wrote") or []),
+                        *(str(p) for p in stale)]) if _exists(p)]}
+            self.pending[key] = rec
+        for p in written:
+            if p not in rec["wrote"]:
+                rec["wrote"].append(p)
+        rec["stale"] = [p for p in rec["stale"] if p not in written]
+        for other, o in self.pending.items():
+            if other != key:
+                o["wrote"] = [p for p in o.get("wrote") or [] if p not in written]
+                o["stale"] = [p for p in o.get("stale") or [] if p not in written]
+        self.save()
 
     def record(self, path, size, mtime, requested, ok, wrote, stale=()):
+        self.pending.pop(str(path), None)
         self.entries[str(path)] = {
             "size": size,
             "mtime": int(mtime),
@@ -295,17 +376,22 @@ class FolderLibrary:
         mount nested under a live root, which shows as a directory that is
         missing or empty; a stale entry costs a line in the ledger.
         """
-        gone = [p for p in self.ledger.entries
-                if p not in seen
-                and any(Path(p).is_relative_to(r) for r in alive)
-                and _has_entries(Path(p).parent)]
-        if not gone:
+        def missing(p):
+            return (p not in seen
+                    and any(Path(p).is_relative_to(r) for r in alive)
+                    and _has_entries(Path(p).parent))
+        gone = [p for p in self.ledger.entries if missing(p)]
+        unfinished = [p for p in self.ledger.pending if missing(p)]
+        if not gone and not unfinished:
             return
         for p in gone:
             del self.ledger.entries[p]
+        for p in unfinished:
+            del self.ledger.pending[p]
         self.ledger.save()
-        log.info("forgot %d ledger entr%s for files no longer on disk",
-                 len(gone), "y" if len(gone) == 1 else "ies")
+        if gone:
+            log.info("forgot %d ledger entr%s for files no longer on disk",
+                     len(gone), "y" if len(gone) == 1 else "ies")
 
     def _walk(self, root):
         """(scenes to do, every video path seen under this root)."""
@@ -393,10 +479,26 @@ class FolderLibrary:
         return []
 
     def owned_elsewhere(self, scene, path):
-        mine = scene["files"][0]["path"]
-        return any(k != mine and str(path) in (e.get("wrote") or [])
+        mine, path = scene["files"][0]["path"], str(path)
+        return any(k != mine and path in (e.get("wrote") or [])
                    + (e.get("stale") or [])
-                   for k, e in self.ledger.entries.items())
+                   for records in (self.ledger.entries, self.ledger.pending)
+                   for k, e in records.items())
+
+    def held(self, scene):
+        return [p for p in self.ledger.held(scene["files"][0]["path"],
+                                            scene["size"], scene["mtime"])
+                if not self.owned_elsewhere(scene, p)]
+
+    def wrote(self, scene, paths):
+        try:
+            self.ledger.note_written(scene["files"][0]["path"], scene["size"],
+                                     scene["mtime"], paths,
+                                     scene.get("stale") or ())
+        except OSError as e:
+            # The subtitle is on disk; finish() still records it if reached.
+            log.warning("could not update the ledger %s: %s",
+                        self.ledger.path, e)
 
     @staticmethod
     def parent_of(scene):
@@ -418,6 +520,8 @@ class FolderLibrary:
             return
         # The stat taken when the job was queued, not a fresh one: a file
         # that changed while we were transcribing it has not been done.
+        # result.wrote includes what earlier unfinished attempts wrote
+        # (`held`), so the pending record is folded in here.
         wrote = [str(p) for p in result.wrote if Path(p).exists()]
         wrote += [p for p in self._ours_on_disk(path, scene, result)
                   if p not in wrote]
@@ -439,31 +543,26 @@ class FolderLibrary:
                            wrote + stale, stale)
 
     def _ours_on_disk(self, path, scene, result):
-        """Our subtitles for a requested language that this attempt did not
-        write: an earlier attempt that never reached finish() (held for a
-        retry, or cut short by a mount drop) left them, and the retry skipped
-        them as existing. Untracked, a changed video would never replace them.
-
-        Never one another video's entry claims. With a same-stem sibling, only
-        when this attempt wrote something itself, and only for the first-sorting
-        video: a lost ledger looks just like that and writes nothing, and the
-        sibling may have written the file."""
+        """Our subtitles for a requested language that no record lists: what
+        is left after a lost ledger. Never one another video's entry claims,
+        and never with a same-stem sibling, which may have written it: an
+        attempt's own files reach finish() through the pending record, so
+        nothing on disk needs guessing at there."""
+        if self._same_stem(path):
+            return []
         wanted = {t.lang for t in result.targets}
         wanted.update(t for t in self.targets_for(scene) if t != AUTO)
         if result.src:
             wanted.add(result.src)
         # A stale file is the old video's: it stays stale until rewritten.
         claimed = {str(p) for p in scene.get("stale") or ()}
-        shared = self._same_stem(path) and not (
-            result.wrote and subtitles.stem_rival(path, self.rivals(path)) is None)
         found = []
         for lang in sorted(wanted):
             for fmt in self.cfg.output.formats:
                 dest = subtitles.dest_for(path, lang, fmt)
                 if (dest.exists() and str(dest) not in claimed
                         and not self.owned_elsewhere(scene, dest)
-                        and subtitles.looks_generated(dest)
-                        and not shared):
+                        and subtitles.looks_generated(dest)):
                     found.append(str(dest))
         return found
 

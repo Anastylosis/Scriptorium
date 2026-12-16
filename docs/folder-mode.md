@@ -69,9 +69,12 @@ not replace stays where it is, and is offered again only at a start-up with
 is deleted, with its `.scriptorium.json` sidecar if there is one. A failure is
 remembered the way `subs:failed` is; `WATCH_RETRY_FAILED=1` retries it once per
 start-up rather than on every poll, and deleting the ledger costs a
-re-detection, never a subtitle. Entries for videos that are no longer there
-are dropped as they are noticed, so the file stays about as long as your
-library rather than growing forever. A directory that suddenly reads as empty
+re-detection, never a subtitle. Each subtitle is noted in the ledger as it is
+written, so a video whose attempt did not finish — the LLM unreachable, a
+restart, a dropped mount — still has its files tracked on the next attempt,
+and redone if the video was replaced in between. Entries for videos that are
+no longer there are dropped as they are noticed, so the file stays about as
+long as your library rather than growing forever. A directory that suddenly reads as empty
 — an unmounted share — does not count as the videos being gone.
 
 Subtitles already sitting beside a video are read the way Stash's caption list

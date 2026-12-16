@@ -1203,3 +1203,155 @@ def test_a_same_stem_pair_cut_short_still_redoes_every_language_on_change(
     _run_once(w)
     assert "tres" in (tmp_path / "clip.es.srt").read_text()
     assert "EN:tres" in (tmp_path / "clip.en.srt").read_text()
+
+
+# -- the pending record: what an unfinished attempt wrote -----------------
+
+def _held_es(tmp_path, monkeypatch, **env):
+    """clip.mkv, Spanish speech, English asked for, the LLM down: the salvaged
+    clip.es.srt is written and the scene held for a retry."""
+    path = tmp_path / "clip.mkv"
+    _settled(path, "v1", 5000)
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en", RUN_ONCE="1",
+                    **env)
+    w.models = Spoken("es", "uno")
+    w.ollama.translate = _down
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    w.run()
+    assert "uno" in (tmp_path / "clip.es.srt").read_text()
+    assert str(path) not in w.library.ledger.entries
+    return path, w, clock
+
+
+def _settled(path, text, age):
+    path.write_text(text)
+    os.utime(path, (time.time() - age, time.time() - age))
+
+
+def _redone_from_the_new_video(tmp_path, w, path):
+    w.models = Spoken("es", "dos")
+    w.ollama.translate = _tr
+    w.run()
+    assert w.models.transcribed == 1
+    assert "dos" in (tmp_path / "clip.es.srt").read_text()
+    assert "EN:dos" in (tmp_path / "clip.en.srt").read_text()
+    entry = w.library.ledger.entries[str(path)]
+    assert entry["result"] == "ok" and entry["stale"] == []
+    assert w.library.poll() == []
+
+
+def test_a_poll_while_the_replacement_settles_keeps_the_held_files_stale(
+        tmp_path, monkeypatch):
+    # The replaced video was too young for that poll, so the scene was
+    # missing from it and its held files were forgotten; the retry then
+    # translated version one's transcript under version two's stat.
+    path, w, clock = _held_es(tmp_path, monkeypatch, WATCH_MIN_AGE="60")
+    _settled(path, "version two, longer", 5)
+    clock[0] += 60
+    w.run()
+    assert w.models.transcribed == 1
+    _settled(path, "version two, longer", 3000)
+    clock[0] += 4000
+    _redone_from_the_new_video(tmp_path, w, path)
+
+
+@pytest.mark.parametrize("fault", ["blocked", "invisible", "unwritable"])
+def test_a_retry_cut_short_after_a_replacement_keeps_the_held_files_stale(
+        tmp_path, monkeypatch, fault):
+    from scriptorium import asr
+    from scriptorium import worker as worker_mod
+    path, w, clock = _held_es(tmp_path, monkeypatch)
+    _replace(path, "version two, longer", 100)
+    clock[0] += 4000
+    with monkeypatch.context() as m:
+        if fault == "blocked":
+            class Broken(Spoken):
+                def detect_language(self, path, duration):
+                    raise asr.ModelLoadError("could not load model")
+            w.models = Broken("es", "x")
+        elif fault == "invisible":
+            m.setattr(worker_mod, "_visible", lambda p: False)
+        else:
+            real = worker_mod.os.access
+            m.setattr(worker_mod.os, "access",
+                      lambda p, mode: False if Path(p) == tmp_path
+                      else real(p, mode))
+        w.run()
+    assert str(path) not in w.library.ledger.entries
+    clock[0] += 4000
+    _redone_from_the_new_video(tmp_path, w, path)
+
+
+def test_a_restart_while_held_still_knows_what_the_attempt_wrote(
+        tmp_path, monkeypatch):
+    path, _w, _clock = _held_es(tmp_path, monkeypatch)
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en", RUN_ONCE="1")
+    w.models = Spoken("es", "never heard")
+    w.ollama.translate = _tr
+    w.run()
+    assert w.models.transcribed == 0
+    assert "EN:uno" in (tmp_path / "clip.en.srt").read_text()
+    entry = w.library.ledger.entries[str(path)]
+    assert sorted(entry["wrote"]) == [str(tmp_path / "clip.en.srt"),
+                                      str(tmp_path / "clip.es.srt")]
+    assert "pending" not in json.loads(
+        w.library.ledger.path.read_text())[str(path)]
+
+
+def test_a_restart_while_held_after_a_replacement_keeps_the_held_files_stale(
+        tmp_path, monkeypatch):
+    path, _w, _clock = _held_es(tmp_path, monkeypatch)
+    _replace(path, "version two, longer", 100)
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en", RUN_ONCE="1")
+    _redone_from_the_new_video(tmp_path, w, path)
+
+
+def test_a_lost_ledger_and_a_new_language_do_not_hand_over_a_shared_name(
+        tmp_path, monkeypatch):
+    # clip.mp4 wrote clip.en.srt. With the ledger gone and Spanish newly
+    # asked for, clip.avi (sorting first) wrote clip.es.srt and so claimed
+    # clip.en.srt as well, which its next change then replaced.
+    video(tmp_path / "clip.mp4")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Spoken("en", "from mp4")
+    _run_once(w)
+    avi = video(tmp_path / "clip.avi")
+    _run_once(w)
+    w.library.ledger.path.unlink()
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en,es")
+    w.ollama.translate = _tr
+    w.models = Spoken("en", "again")
+    _run_once(w)
+    en = tmp_path / "clip.en.srt"
+    assert str(en) not in w.library.ledger.entries[str(avi)]["wrote"]
+    _change(avi)
+    w.models = Spoken("en", "avi two")
+    _run_once(w)
+    assert "from mp4" in en.read_text()
+
+
+def test_an_old_ledger_without_pending_records_still_loads(tmp_path):
+    led = tmp_path / "ledger.json"
+    old = {"size": 5, "mtime": 100, "requested": ["en"], "result": "ok",
+           "run": "x", "wrote": ["/m/a.en.srt"], "stale": [], "at": "t"}
+    led.write_text(json.dumps({"/m/a.mkv": old}))
+    ledger = Ledger(led).load()
+    assert ledger.entries == {"/m/a.mkv": old} and ledger.pending == {}
+    ledger.save()
+    assert json.loads(led.read_text()) == {"/m/a.mkv": old}
+
+
+def test_a_malformed_pending_record_drops_only_itself(tmp_path):
+    led = tmp_path / "ledger.json"
+    done = {"size": 5, "mtime": 100, "requested": ["en"], "result": "ok",
+            "run": "x", "wrote": [], "stale": [], "at": "t"}
+    rec = {"size": 5, "mtime": 100, "wrote": ["/m/b.es.srt"], "stale": []}
+    led.write_text(json.dumps({
+        "/m/a.mkv": {**done, "pending": {"mtime": float("nan")}},
+        "/m/b.mkv": {"pending": rec},
+        "/m/c.mkv": {"pending": {"mtime": 1, "wrote": [3]}},
+    }))
+    ledger = Ledger(led).load()
+    assert ledger.entries == {"/m/a.mkv": done}
+    assert ledger.pending == {"/m/b.mkv": rec}

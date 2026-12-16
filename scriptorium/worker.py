@@ -89,10 +89,6 @@ class Control:
         return woke
 
 
-def _stat_key(scene):
-    return (scene.get("size"), scene.get("mtime"))
-
-
 def _file_key(path):
     try:
         st = path.stat()
@@ -119,12 +115,12 @@ class Worker:
         self._llm_ready = True
         # scene id -> (retries so far, monotonic time it is next due)
         self._retries = {}
-        # scene id -> (video stat, {subtitle a held attempt already wrote:
-        # its own stat}), so the retry reads stale ones as current instead of
-        # transcribing again, and does not take its own files for a sibling's.
-        # The video stat marks them stale if it changed again meanwhile; the
-        # file stat covers Stash and Cove scenes, which carry no video stat,
-        # when a sibling has rewritten one.
+        # scene id -> {subtitle an unfinished attempt wrote: its own stat},
+        # so the retry does not take its own files for a sibling's. Each is
+        # exempt only while unchanged: a sibling rewriting it ends that. Kept
+        # until the scene is finished, whatever polls and blocks come between.
+        # In folder mode the ledger's pending record is the durable copy and
+        # decides what a changed video made stale.
         self._rewritten = {}
         self._carried = set()
         # Scenes a dry run has already looked at: nothing is written, so the
@@ -193,23 +189,16 @@ class Worker:
 
     def process_scene(self, scene):
         self._written = set()
-        held_key, held = self._rewritten.get(scene["id"], (None, {}))
-        # Written for the video as it was queued: replaced again since, they
-        # are the old content's like any other stale file, and no ledger
-        # entry need list them.
-        if held_key is not None and held_key != _stat_key(scene):
-            dropped = {p for p in self._rewritten.pop(scene["id"])[1]
-                       if p.exists()}
-            if dropped:
-                scene["stale"] = list(dict.fromkeys(
-                    [*(scene.get("stale") or ()), *dropped]))
-            held = {}
-        self._carried = {p for p, key in held.items() if _file_key(p) == key}
-        self._stale = set(scene.get("stale") or ()) - self._carried
+        self._carried = set()
+        self._stale = set(scene.get("stale") or ())
         files = scene.get("files") or []
         if not files:
             log.info("scene %s: no file attached, skipping", scene["id"])
             return outcomes.failed("no file attached")
+        held = self._rewritten.get(scene["id"], {})
+        # A stale file is the old video's, whoever wrote it last.
+        self._carried = ({p for p, key in held.items() if _file_key(p) == key}
+                         | set(self.library.held(scene))) - self._stale
 
         local = self.library.to_local(scene)
         label = scene.get("title") or local.name
@@ -493,7 +482,7 @@ class Worker:
         if cfg.run.dry_run:
             log.info("  [dry run] would write %s (%d cues)", dest.name, len(cues))
             return outcomes.Target(lang, outcomes.DRY_RUN, f"{len(cues)} cues")
-        wrote = self.write(cues, local, src, lang, duration,
+        wrote = self.write(cues, local, scene, src, lang, duration,
                            mt_model=cfg.ollama.model if route == "llm" else "")
         # Only a language the library has not seen before needs a rescan; rewriting
         # a registered caption is served from disk.
@@ -501,7 +490,7 @@ class Worker:
         return outcomes.Target(lang, outcomes.WRITTEN, f"{len(cues)} cues",
                                new_caption=new)
 
-    def write(self, cues, local, src, lang, duration, mt_model=""):
+    def write(self, cues, local, scene, src, lang, duration, mt_model=""):
         """Add the generation marker and write every requested format that
         `should_write` allows; returns the formats written.
 
@@ -539,6 +528,7 @@ class Worker:
             subtitles.write_text(
                 subtitles.render(annotated, fmt=fmt, note=note), dest)
             self._written.add(dest)
+            self.library.wrote(scene, [dest])
             wrote.append(fmt)
             log.info("  wrote %s (%d cues)", dest.name, len(cues))
             self.store.add_completed(f"{dest.name} — {len(cues)} cues")
@@ -610,7 +600,7 @@ class Worker:
                     (kept := captions.existing_file(local, scene, src, ext=f))
                     and not self._is_stale_ours(kept)
                     for f in cfg.output.formats)):
-            wrote = self.write(cues, local, src, src, duration)
+            wrote = self.write(cues, local, scene, src, src, duration)
             salvage_new = any(not captions.registered(scene, src, ext=f)
                               for f in wrote)
         if not cfg.ollama.url:
@@ -651,8 +641,15 @@ class Worker:
         # A request withdrawn while it waited must not keep its count.
         for sid in [k for k in self._retries if k not in ids]:
             del self._retries[sid]
+        # Absent is not finished (a file settling, a tag briefly gone): what
+        # it wrote stays its own until another writer changes the file.
         for sid in [k for k in self._rewritten if k not in ids]:
-            del self._rewritten[sid]
+            held = {p: key for p, key in self._rewritten[sid].items()
+                    if _file_key(p) == key}
+            if held:
+                self._rewritten[sid] = held
+            else:
+                del self._rewritten[sid]
         now = self._now()
         return [s for s in scenes
                 if self._retries.get(s["id"], (0, 0))[1] <= now]
@@ -675,6 +672,12 @@ class Worker:
             log.info("  LLM unreachable: retry %d of %d in %d min",
                      tries + 1, budget, delay // 60)
         return True
+
+    def _hold(self, scene):
+        """Remember what this unfinished attempt wrote, for the next one."""
+        done = {p: _file_key(p) for p in self._written | self._carried}
+        if done:
+            self._rewritten.setdefault(scene["id"], {}).update(done)
 
     def _mount_alive(self, scenes, scene):
         """Whether another queued file is visible right now.
@@ -745,6 +748,7 @@ class Worker:
                         pending_scans.add(self.library.parent_of(scene))
                 except outcomes.Unwritable as e:
                     if not self._writable_elsewhere(polled, scene):
+                        self._hold(scene)
                         blind = str(e)
                         log.error("%s; nothing tagged, trying again next poll",
                                   blind)
@@ -752,6 +756,7 @@ class Worker:
                     log.error("  FAILED: %s", e)
                     result = outcomes.unwritable(str(e))
                 except outcomes.Blocked as e:
+                    self._hold(scene)
                     if self._written:
                         pending_scans.add(self.library.parent_of(scene))
                     blind = str(e)
@@ -769,9 +774,13 @@ class Worker:
                     # so this is the only scan they would get.
                     if self._written:
                         pending_scans.add(self.library.parent_of(scene))
+                        # In case the stop landed between a write and its
+                        # ledger update.
+                        self.library.wrote(scene, sorted(self._written))
                     raise
                 if (result.invisible and self.library.guards_mount
                         and not self._mount_alive(polled, scene)):
+                    self._hold(scene)
                     blind = self.library.blind_hint(self.library.to_local(scene))
                     log.error("%s; nothing tagged, trying again next poll", blind)
                     break
@@ -789,12 +798,11 @@ class Worker:
                 if result.needs_scan:
                     pending_scans.add(parent)
                 if result.retry and self._retry_later(scene):
-                    done = {p: _file_key(p)
-                            for p in self._written | self._carried}
-                    if done:
-                        self._rewritten[scene["id"]] = (_stat_key(scene), done)
+                    self._hold(scene)
                 else:
                     self._retries.pop(scene["id"], None)
+                    # Folder mode's unrecorded outcomes keep the ledger's
+                    # pending record, which is what the next attempt reads.
                     self._rewritten.pop(scene["id"], None)
                     try:
                         self.library.finish(scene, result)

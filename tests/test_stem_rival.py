@@ -289,3 +289,31 @@ def test_a_held_file_a_sibling_has_since_rewritten_is_not_ours_to_overwrite(
     w.models = Said("from mp4 again")
     w.run()
     assert "from mkv" in ja.read_text()
+
+
+def test_a_held_retry_keeps_its_files_across_a_poll_it_was_missing_from(
+        tmp_path):
+    # The request was briefly gone from one poll; forgetting what the held
+    # attempt wrote then refused its own a.ja.srt as a.mkv's.
+    (tmp_path / "a.mkv").write_bytes(b"")
+    (tmp_path / "a.mp4").write_bytes(b"")
+
+    class Repeat(Batch):
+        def find_tagged_scenes(self, ids):
+            return self.scenes
+
+    client = Repeat([_both()])
+    w = _translating(tmp_path, client, "if-ours", down=True)
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    w.run()
+    assert client.updates == [] and (tmp_path / "a.ja.srt").exists()
+    client.scenes = []
+    w.run()
+    client.scenes = [_both(caps=[{"language_code": "ja", "caption_type": "srt"}])]
+    clock[0] += 4000
+    w.ollama.translate = lambda cues, src, dst, on_progress=None: [
+        (s, e, "EN:" + t) for s, e, t in cues]
+    w.run()
+    assert client.updates == [("1", ["d"])]
+    assert "EN:" in (tmp_path / "a.en.srt").read_text()

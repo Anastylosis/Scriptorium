@@ -88,14 +88,25 @@ tuple; there is no Cue class.
   sibling owns the name (`owned_elsewhere`, `stem_rival`): it is then that
   video's current subtitle. Rerunning an unchanged video keeps the files the
   earlier entry wrote, so a wider request never loses track of them.
+- An attempt records each subtitle in the entry's `pending` record **as it
+  writes it** (`Ledger.note_written`, via `library.wrote`), with the video's
+  queue-time stat. Disk alone cannot tell an attempt cut short before
+  `finish()` (held for a retry, blocked, invisible, unwritable, killed) from a
+  lost ledger, and in-memory bookkeeping was lost to the first poll that
+  missed the scene (a replacement still settling) or a restart. The next
+  attempt reads it: the same stat means those files are its own
+  (`library.held`, read as current, not a sibling's); a changed stat makes
+  them `stale`, and they stay in the record's `stale` until rewritten.
+  Writing a file takes it out of every other video's pending record.
+  `finish()` folds the record into the entry; the unrecorded outcomes keep
+  it. On disk `pending` is a field of the entry (an entry with only that
+  field is a video never finished); in memory `Ledger.pending` is separate
+  from `entries`, and a malformed record drops only itself.
 - `finish()` also claims our subtitles already on disk for a requested
-  language (and the heard one): an attempt that never reached `finish()` (held
-  for a retry, vanished mid-work) wrote them, and the retry skips them as
-  existing. Not those another entry claims or that are still `stale`; and with
-  a same-stem sibling only for the first-sorting video, and only when the
-  attempt wrote something itself (a lost ledger writes nothing and looks the
-  same as a cut-short attempt, so those files stay unclaimed). An attempt
-  killed after its last write but before `finish()` is that same case.
+  language (and the heard one) that no record lists, which is what a lost
+  ledger leaves. Not those another entry claims or that are still `stale`,
+  and never with a same-stem sibling, which may have written them: there only
+  the pending record says whose a file is.
 - `outcomes.Scene.wrote` exists because the ledger cannot rebuild what landed
   from the targets: the salvaged transcript is written under a language nobody
   asked for, by a target that then failed.
@@ -211,13 +222,13 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 - `translate.is_transient` alone decides an LLM failure is worth retrying
   (unreachable, 5xx, 408/429, truncated reply), asked only of the LLM call. A
   retried scene skips `finish()` but still queues its rescan; the backoff is in
-  memory, bounded by `RETRY_TRANSIENT`. So are the subtitles a held
-  attempt already wrote (`_rewritten`), or the retry would call the stale ones
-  stale and transcribe again, and its own files a sibling's. Each is exempt
+  memory, bounded by `RETRY_TRANSIENT`. So, for Stash and Cove, are the
+  subtitles an unfinished attempt already wrote (`_rewritten`, kept until the
+  scene is finished: not dropped by a poll it is missing from or a blocked
+  poll), or the retry would take its own files for a sibling's. Each is exempt
   only while its own size and mtime are unchanged (a sibling rewriting it ends
-  that). In folder mode, where the scene carries a stat, a video replaced again
-  during the backoff also makes them stale again, listed `stale` for the redo;
-  Stash and Cove scenes carry none.
+  that). Folder mode keeps that record durably in the ledger (above), which
+  also decides what a replaced video made stale; a stale file is never exempt.
 - The rescan flush is keyed on **how many scenes a directory has left**
   (`remaining`), with a `SCAN_INTERVAL` backstop, not on the path changing:
   path sort is an optimisation the fallback drops, and on an id-sorted queue
@@ -303,7 +314,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-840 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+850 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 
