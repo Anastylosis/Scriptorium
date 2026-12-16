@@ -72,9 +72,9 @@ start-up rather than on every poll, and deleting the ledger costs a
 re-detection, never a subtitle. Each subtitle is noted in the ledger as it is
 written, so a video whose attempt did not finish — the LLM unreachable, a
 restart, a dropped mount — still has its files tracked on the next attempt,
-and redone if the video was replaced in place in between. A video deleted
-and copied back under the same name between two polls is a new file to the
-ledger, and its old subtitles are not tracked. Entries for videos that are
+and redone if the video was replaced in place in between. A video deleted,
+and copied back only after a poll has noticed it gone, is a new file to the
+ledger; its old subtitles are kept as they are and not redone. Entries for videos that are
 no longer there are dropped as they are noticed, so the file stays about as
 long as your library rather than growing forever. A directory that suddenly reads as empty
 — an unmounted share — does not count as the videos being gone.
