@@ -2,12 +2,14 @@
 
 ## Credentials
 
-The credentials Scriptorium handles are your **Stash API key**, needed when
-authentication is enabled on your Stash instance, and the optional
-`LLM_API_KEY` for an OpenAI-compatible translation server.
+The credentials Scriptorium handles are your **Stash API key** or **Cove API
+token**, needed when authentication is enabled on that server, and the
+optional `LLM_API_KEY` for an OpenAI-compatible translation server.
 
-Pass them as the `STASH_API_KEY` and `LLM_API_KEY` environment variables.
-Neither is written to disk, logged, or shown on the status page or in `/json`.
+Pass them as the `STASH_API_KEY`, `COVE_API_TOKEN` and `LLM_API_KEY`
+environment variables. None is written to disk, logged, or shown on the status
+page or in `/json`; the Cove token is also scrubbed from any error text Cove
+sends back.
 
 If you keep them in a compose file, remember that file is readable by anyone who
 can read your compose directory. Docker's `env_file`, or a secret manager if
@@ -19,6 +21,7 @@ forum post when asking for help.
 Scriptorium makes outbound requests to:
 
 - **Your Stash instance** (default `http://stash:9999`) — GraphQL only.
+- **Your Cove instance**, if `COVE_URL` is set — its REST API only, in place of Stash.
 - **Your LLM server** (Ollama or OpenAI-compatible), if `OLLAMA_URL` or `LLM_URL` is set — translation only.
 - **huggingface.co**, once per model, to download the Whisper weights.
 

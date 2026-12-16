@@ -1,4 +1,5 @@
-# Stash mode. No Stash? Use docker-compose.folder.example.yml instead.
+# Stash mode. No Stash? Use docker-compose.folder.example.yml, or
+# docker-compose.cove.example.yml for Cove.
 services:
   scriptorium:
     image: ghcr.io/anastylosis/scriptorium:latest

@@ -5,7 +5,8 @@ transcribes them with faster-whisper, optionally translates via Ollama, writes
 subtitles beside the video, and swaps the tag for `subs:done` / `subs:failed`.
 
 With `WATCH_DIRS` set and no Stash, it watches a mount instead: `subs.<lang>`
-marker files carry the request and a ledger carries `subs:done`.
+marker files carry the request and a ledger carries `subs:done`. With
+`COVE_URL` set, the same tags come from a Cove server instead of Stash.
 
 Docker only. Python 3.12. GPL-3.0-only. `README.md` is the short user entry
 point and `docs/` the user reference; `PLAN.md` (untracked) holds working
@@ -31,7 +32,9 @@ config.py     env -> frozen dataclasses, injectable so tests need no environ
 paths.py      PathMapper: Stash's view of a path -> ours
 logsetup.py   stdout + the ring buffer the status page renders
 stash.py      GraphQL transport and queries, no policy
-library.py    the seam: where work comes from, what finishing it means
+cove.py       Cove REST transport and queries, no policy
+library.py    the seam: where work comes from, what finishing it means;
+              StashLibrary and CoveLibrary
 folder.py     the Stash-less library: marker files, the ledger
 tags.py       which subs:<lang> tags exist and what they mean
 langs.py      ISO 639 validation
@@ -104,6 +107,44 @@ These cause silent failures, not errors:
 - Whisper knows 100 languages, Stash accepts far more. `is_caption_suffix` and
   `whisper_supports` are separate predicates on purpose.
 
+## Cove constraints
+
+Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
+
+- A new caption attaches only on `POST /api/videos/{id}/rescan`. A directory
+  scan (`/api/metadata/scan`) does **not** attach it to an existing video,
+  defers a fresh file as "unsettled", and imports the `.srt`/`.vtt` as a
+  separate Text item. Never use the directory scan. That is why
+  `CoveLibrary.parent_of` returns the **video id**: the worker's per-key
+  batching then flushes one rescan per video, straight after it, which the
+  `remaining` counter already does when each key has one scene.
+- A user's own library scan imports our subtitles as Text items. That is
+  Cove's behaviour; it is documented, not worked around.
+- List results (`/api/videos/find`) carry `tagIds` but an empty `tags`, and
+  **no captions**. `poll()` re-reads each queued video with a GET; skipping it
+  turns off the "already covered by `foo.eng.srt`" check silently.
+- GETs are cached for ~1 s and writes do not evict: every GET carries a random
+  `_cg` query key.
+- An unknown `sort` key is accepted and silently means `updated_at`, which
+  `finish()` changes mid-queue. `path` is honoured; there is nothing to fall
+  back to, so there is no fallback.
+- Ids are ints on the wire. Everything leaving `cove.py` and `scene_from_video`
+  is a string, because the plan matches request tags by id; an int that never
+  equals its string makes every request look like nothing asked for.
+- `GET /api/system/status` is anonymous, so bootstrap also makes an
+  authenticated call. A token without file-read permission gets **blank
+  paths**, which map to `.`, which exists: the mount guard would never fire,
+  so bootstrap and `poll()` refuse them.
+- Tag names are unique case-insensitively and share a namespace with aliases;
+  a create answers 409 on either. The `name` filter is a case-insensitive
+  substring, so lookups page through and compare here.
+- `POST /api/videos/bulk` with `tagMode` add/remove merges on the server and
+  answers `{"updated": 0}` for a missing video. `finish()` adds done/failed
+  first, then removes the request: a failure between them leaves the request
+  visible, not the video untagged.
+- A caption suffix is parsed like Stash's (`.pt-BR.srt` is `"00"`), so
+  `is_caption_suffix` and `captions.UNKNOWN` carry over unchanged.
+
 ## Don't "simplify" these
 
 - `whisper_translates()` substring-tests for `"turbo"`. Turbo returns
@@ -159,13 +200,15 @@ These cause silent failures, not errors:
 
 ## Testing
 
-589 tests, ~7s, no network or model downloads. Audio tests synthesise real
+627 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing
-anything that writes a file or talks to Stash, run it** — a stub Stash plus
-`MODEL=tiny RUN_ONCE=1` gives a full end-to-end pass in seconds. Folder mode
-needs no stub at all: a directory with a video in it, `WATCH_DIRS=/media
+anything that writes a file or talks to Stash or Cove, run it** — a stub Stash
+plus `MODEL=tiny RUN_ONCE=1` gives a full end-to-end pass in seconds. For Cove,
+use a disposable Cove server (cove-go's `dev/` builds one) with `--network host`, `COVE_URL`,
+`COVE_API_TOKEN` and a video that has speech in it. Folder mode needs no stub
+at all: a directory with a video in it, `WATCH_DIRS=/media
 WATCH_MIN_AGE=0 MODEL=tiny RUN_ONCE=1`, and the ledger to read afterwards.
 
 ## Conventions

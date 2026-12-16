@@ -21,6 +21,20 @@ If the subtitle was written by [folder mode](folder-mode.md), Stash has not
 been asked to scan at all: run the library in [Stash mode](stash-mode.md)
 instead.
 
+**In Cove**, the caption attaches when the *video* is rescanned, which the
+worker asks for after each video that gained a language. The rescan runs in
+the background, so give it a few seconds. If the caption still is not there,
+rescan the video from Cove. Do not scan the folder: Cove 1.8.0 does not attach
+a subtitle to an existing video that way, and imports it as a Text item
+instead. See [How the caption reaches Cove](cove-mode.md#how-the-caption-reaches-cove).
+
+## Subtitles show up in Cove as Text items
+
+A library scan in Cove imports `.srt` and `.vtt` files as Text items. That is
+Cove's behaviour; the worker only ever rescans single videos, which does not
+do it. The captions on the videos are unaffected, and the Text items can be
+deleted.
+
 ## Why is this scene tagged failed?
 
 The reason per language is in the `summary` of the scene's entry at
@@ -33,6 +47,15 @@ uncertain` was stopped by `MIN_LANG_CONFIDENCE`; lower it or set it to 0.
 
 Authentication is on. Generate an API key in Settings → Security and set
 `STASH_API_KEY`.
+
+## `Cove refused COVE_API_TOKEN` or `blank file paths`
+
+The first means Cove answered 401 or 403: the token was mistyped or revoked.
+Create a new one in Cove's settings.
+
+The second means the token works but its user may not read files, so Cove
+sends every path empty. Give the user that permission, or use a token of a
+user who has it. Without paths, no video can be found on disk.
 
 ## GraphQL field errors
 
@@ -63,6 +86,9 @@ request tag is removed.
 
 One container reads one library. Unset `STASH_URL` for folder mode, or unset
 `WATCH_DIRS` to keep talking to Stash.
+
+The same goes for `COVE_URL` alongside `WATCH_DIRS` or `STASH_URL`. Run one
+container per library if you have several.
 
 ## `Ollama unreachable` or `Name or service not known`
 

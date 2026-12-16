@@ -8,8 +8,8 @@ Ollama translates if you want a language the audio is not in, and the subtitle
 file lands beside the video where any player will look for it.
 
 **You do not need Stash.** Watching a folder is a complete way to run it on
-its own; Stash is one optional source of requests, not a requirement. Both are
-the same worker underneath. *(Formerly stash-subs.)*
+its own; Stash and Cove are optional sources of requests, not requirements.
+All three are the same worker underneath. *(Formerly stash-subs.)*
 
 ## What it needs
 
@@ -104,6 +104,17 @@ ever read.
 
 → [Stash mode in full](docs/stash-mode.md)
 
+## Using it with Cove
+
+[Cove](https://yourcove.net) works the same way, with `subs:<lang>` tags on
+videos. Start from `docker-compose.cove.example.yml`: set `COVE_URL` and
+`COVE_API_TOKEN`, and mount the library at the path Cove reports (or map it
+with `PATH_FROM`/`PATH_TO`). After each video, the worker asks Cove to rescan
+that video so the caption attaches. Avoid scanning the folder in Cove: that
+imports the subtitles as Text items.
+
+→ [Cove mode in full](docs/cove-mode.md)
+
 ## Translating into other languages
 
 Whisper transcribes the spoken language and translates natively only *into*
@@ -141,6 +152,7 @@ moandrop push --generated "Some Scene.mp4" "Some Scene.en.srt"
 
 - [Folder mode](docs/folder-mode.md) — watching a mount, markers, the ledger
 - [Stash mode](docs/stash-mode.md) — setup, tags, language codes, existing captions
+- [Cove mode](docs/cove-mode.md) — the same tags in Cove, per-video rescans
 - [Translation](docs/translation.md) — Ollama, model choice, turbo and English
 - [Generated subtitles](docs/generated-subtitles.md) — the marker, regenerating, VTT, provenance, sharing
 - [How it works](docs/how-it-works.md) — routing, hallucination handling, performance, status page

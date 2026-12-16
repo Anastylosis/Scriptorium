@@ -1,5 +1,5 @@
 """The queue loop: take what the library offers, produce subtitles, record
-the outcome. Which library it is — Stash, or a watched folder — is `library`'s
+the outcome. Which library it is — Stash, Cove, or a watched folder — is `library`'s
 business, not this module's."""
 
 import logging
@@ -84,7 +84,7 @@ class Worker:
         self.store = store
         self.history = history or History(None)
         self.control = control or Control()
-        # Where the work comes from: a Stash library, or a watched folder.
+        # Where the work comes from: Stash, Cove, or a watched folder.
         # Everything below process_scene is the same either way.
         self.library = library or open_library(cfg, client=client)
         self.models = Models(cfg.model)
@@ -224,7 +224,7 @@ class Worker:
             log.warning("  refusing to write .%s.srt: %s", lang,
                         langs.reject_reason(lang))
             return outcomes.Target(lang, outcomes.UNSUPPORTED,
-                                   "not a caption language Stash can attach")
+                                   "not a caption language the library can attach")
 
         formats = cfg.output.formats
         pending = [f for f in formats
@@ -282,7 +282,7 @@ class Worker:
                                                    cache, duration)
             if cues is None:
                 # The translation did not happen, but a salvaged transcript
-                # in a language Stash has not seen still needs registering.
+                # in a language the library has not seen still needs registering.
                 return outcomes.Target(lang, why[0], why[1],
                                        new_caption=salvage_new)
 
@@ -294,7 +294,7 @@ class Worker:
             return outcomes.Target(lang, outcomes.DRY_RUN, f"{len(cues)} cues")
         wrote = self.write(cues, local, src, lang, duration,
                            mt_model=cfg.ollama.model if route == "llm" else "")
-        # Only a language Stash has not seen before needs a rescan; rewriting
+        # Only a language the library has not seen before needs a rescan; rewriting
         # a registered caption is served from disk.
         new = any(not captions.registered(scene, lang, ext=f) for f in wrote)
         return outcomes.Target(lang, outcomes.WRITTEN, f"{len(cues)} cues",
@@ -478,7 +478,7 @@ class Worker:
             return self._loop(pending_scans)
         finally:
             # A stop arrives as SystemExit, mid-scene if need be: a scene can
-            # take hours. What earlier scenes wrote must still reach Stash.
+            # take hours. What earlier scenes wrote must still reach the library.
             self.library.flush(pending_scans)
 
     def _loop(self, pending_scans):
@@ -509,10 +509,11 @@ class Worker:
             if scenes:
                 log.info("queue: %d scene(s)", len(scenes))
             blind = None
-            # How many scenes each directory still has coming. Counted rather
-            # than inferred from the path changing between scenes: the sort is
-            # an optimisation Stash may refuse, and on an id-sorted queue the
-            # same directory comes back dozens of times.
+            # How many scenes each directory (each video, for Cove) still has
+            # coming. Counted rather than inferred from the path changing
+            # between scenes: the sort is an optimisation Stash may refuse,
+            # and on an id-sorted queue the same directory comes back dozens
+            # of times.
             remaining = Counter(self.library.parent_of(s) for s in scenes)
             last_scan = time.monotonic()
             for i, scene in enumerate(scenes):

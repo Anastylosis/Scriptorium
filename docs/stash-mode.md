@@ -77,8 +77,8 @@ Because the queue *is* a Stash filter, you can watch progress by browsing to the
 
 ## Language codes
 
-These rules apply to Stash tags and to [folder-mode markers](folder-mode.md#asking-for-a-language)
-alike.
+These rules apply to Stash tags, [Cove tags](cove-mode.md) and
+[folder-mode markers](folder-mode.md#asking-for-a-language) alike.
 
 Use a bare two- or three-letter ISO 639 code. `subs:pt` and `subs:por` both mean
 Portuguese and produce the same file.

@@ -11,20 +11,22 @@ A library answers:
     poll()             the scenes waiting, in the order to do them
     to_local(scene)    the path this container can open
     targets_for(scene) the languages that scene is asking for
-    parent_of(scene)   the directory it lives in, as the library names it
+    parent_of(scene)   the key rescans are batched under: the directory as
+                       the library names it, or for Cove the video itself
     finish(scene, r)   record the outcome so it is not offered again
-    flush(pending)     whatever has to happen once per batch of directories
+    flush(pending)     whatever has to happen once per batch of those keys
     guards_mount       whether a missing file needs another one visible
                        before it may be recorded as failed
 
 `StashLibrary` is the original behaviour, lifted out of the worker unchanged.
+`CoveLibrary` takes the same `subs:<lang>` tags from a Cove server.
 `FolderLibrary`, in `folder.py`, watches a mount with no Stash at all.
 """
 
 import logging
 from pathlib import Path
 
-from . import tags
+from . import cove, tags
 from .paths import PathMapper
 from .stash import Client
 
@@ -34,43 +36,37 @@ log = logging.getLogger(__name__)
 def open_library(cfg, client=None, store=None):
     """The library this configuration asks for.
 
-    WATCH_DIRS is the switch: STASH_URL has always had a default, so an
-    unset one cannot mean "no Stash". Setting both is refused in config.
+    WATCH_DIRS and COVE_URL are the switches: STASH_URL has always had a
+    default, so an unset one cannot mean "no Stash". Combining them is
+    refused in config.
     """
     if cfg.watch.dirs:
         from .folder import FolderLibrary
         return FolderLibrary(cfg)
+    if cfg.cove.url:
+        return CoveLibrary(cfg, client=client)
     return StashLibrary(cfg, client=client)
 
 
-class StashLibrary:
-    """Scenes carrying a `subs:<lang>` tag, in a Stash library."""
+class TaggedLibrary:
+    """What Stash and Cove share: requests are `subs:<lang>` tags."""
 
     # A path that is not there may mean a wrong PATH_TO or a dropped mount
     # rather than a missing file; see Worker._mount_alive.
     guards_mount = True
 
-    def __init__(self, cfg, client=None):
+    def __init__(self, cfg, client):
         self.cfg = cfg
-        self.client = client or Client(cfg.stash.url, cfg.stash.api_key)
+        self.client = client
         self.mapper = PathMapper(cfg.stash.path_from, cfg.stash.path_to)
         self.discover, self._discover_note = tags.discovery_enabled(cfg.tags)
         self.plan = tags.Plan()
         self.done_id = self.failed_id = ""
 
-    def label(self):
-        return f"Stash at {self.cfg.stash.url}"
-
-    def waiting_hint(self):
-        return None            # the page has wording of its own for Stash
-
     def requested(self):
         return self.plan.names()
 
-    # -- setup ------------------------------------------------------------
-
-    def bootstrap(self):
-        self.client.probe_captions()
+    def _bootstrap_tags(self):
         self.done_id, self.failed_id = tags.bootstrap(self.client, self.cfg.tags)
         if self._discover_note:
             log.info("%s", self._discover_note)
@@ -85,14 +81,6 @@ class StashLibrary:
             self.plan = tags.fixed(self.client, self.cfg.tags,
                                    self.done_id, self.failed_id)
         return self.plan
-
-    # -- the queue --------------------------------------------------------
-
-    def poll(self):
-        # Re-read the tag set each poll so a language tag created since
-        # startup is honoured without a restart.
-        plan = self.refresh_plan()
-        return self.client.find_tagged_scenes(plan.ids) if plan.ids else []
 
     def to_local(self, scene):
         return self.mapper.to_local(scene["files"][0]["path"])
@@ -112,6 +100,41 @@ class StashLibrary:
             if req is not None and req.lang not in wanted:
                 wanted.append(req.lang)
         return wanted
+
+    def blind_hint(self, local):
+        stash = self.cfg.stash
+        return (f"no queued scene's file is visible to this container (e.g. "
+                f"{local}). Check PATH_FROM={stash.path_from} / "
+                f"PATH_TO={stash.path_to} and that the media is mounted "
+                f"at {stash.path_to}")
+
+
+class StashLibrary(TaggedLibrary):
+    """Scenes carrying a `subs:<lang>` tag, in a Stash library."""
+
+    def __init__(self, cfg, client=None):
+        super().__init__(cfg, client or Client(cfg.stash.url, cfg.stash.api_key))
+
+    def label(self):
+        return f"Stash at {self.cfg.stash.url}"
+
+    def waiting_hint(self):
+        return None            # the page has wording of its own for Stash
+
+    def bootstrap(self):
+        if self.cfg.cove.token:
+            log.warning("ignoring COVE_API_TOKEN: COVE_URL is not set, so this "
+                        "is talking to Stash")
+        self.client.probe_captions()
+        self._bootstrap_tags()
+
+    # -- the queue --------------------------------------------------------
+
+    def poll(self):
+        # Re-read the tag set each poll so a language tag created since
+        # startup is honoured without a restart.
+        plan = self.refresh_plan()
+        return self.client.find_tagged_scenes(plan.ids) if plan.ids else []
 
     @staticmethod
     def parent_of(scene):
@@ -143,13 +166,6 @@ class StashLibrary:
         keep.append(self.done_id if result.ok else self.failed_id)
         self.client.set_scene_tags(scene["id"], sorted(set(keep)))
 
-    def blind_hint(self, local):
-        stash = self.cfg.stash
-        return (f"no queued scene's file is visible to this container (e.g. "
-                f"{local}). Check PATH_FROM={stash.path_from} / "
-                f"PATH_TO={stash.path_to} and that the media is mounted "
-                f"at {stash.path_to}")
-
     def flush(self, pending):
         """Ask Stash to rescan the directories that gained a caption.
 
@@ -167,3 +183,149 @@ class StashLibrary:
         except Exception as e:
             log.error("  could not ask Stash to rescan %d path(s): %s",
                       len(paths), e)
+
+
+BLANK_PATHS = ("Cove returns blank file paths to this token, so no video can "
+               "be found on disk. Give COVE_API_TOKEN permission to read "
+               "files, or use a token of a user who has it.")
+
+
+def scene_from_video(video):
+    """A Cove video in the shape a Stash scene has.
+
+    Only the primary file is kept, so everything that reads `files[0]` reads
+    the file Cove plays. Ids become strings, as Stash's are. A list result
+    carries `tagIds` but an empty `tags`; either is accepted.
+    """
+    files = video.get("files") or []
+    primary = next((f for f in files if f.get("id") == video.get("primaryFileId")),
+                   files[0] if files else None)
+    tag_list = video.get("tags") or [{"id": i, "name": ""}
+                                     for i in video.get("tagIds") or []]
+    scene = {
+        "id": str(video["id"]),
+        "title": video.get("title"),
+        "files": [],
+        "tags": [{"id": str(t["id"]), "name": t.get("name") or ""}
+                 for t in tag_list],
+        "captions": [],
+    }
+    if primary is not None:
+        scene["files"] = [{"path": primary.get("path") or "",
+                           "duration": primary.get("duration")}]
+        scene["captions"] = [
+            {"language_code": c.get("languageCode"),
+             "caption_type": (c.get("captionType") or "").lower()}
+            for c in primary.get("captions") or []]
+    return scene
+
+
+def _blank_path(scene):
+    return bool(scene["files"]) and not scene["files"][0]["path"]
+
+
+class CoveLibrary(TaggedLibrary):
+    """Videos carrying a `subs:<lang>` tag, in a Cove library."""
+
+    def __init__(self, cfg, client=None):
+        super().__init__(cfg, client or cove.Client(cfg.cove.url, cfg.cove.token))
+
+    def label(self):
+        return f"Cove at {self.cfg.cove.url}"
+
+    def waiting_hint(self):
+        names = self.plan.names() or ["subs:en"]
+        which = names[0] if len(names) == 1 else "one of " + ", ".join(names)
+        return f"Tag a video in Cove with {which} and it will be picked up."
+
+    def bootstrap(self):
+        status = self.client.status()
+        version = status.get("version") or "unknown"
+        if version != cove.TESTED_VERSION:
+            log.info("Cove %s; this release was tested against %s",
+                     version, cove.TESTED_VERSION)
+        if status.get("authEnabled") and not self.cfg.cove.token:
+            raise RuntimeError("Cove has authentication on and COVE_API_TOKEN "
+                               "is not set. Create an API token in Cove's "
+                               "settings and set COVE_API_TOKEN.")
+        # The status endpoint is anonymous, so it says nothing about the token.
+        try:
+            sample = self.client.sample_video()
+        except cove.CoveError as e:
+            if e.status in (401, 403):
+                raise RuntimeError(f"Cove refused COVE_API_TOKEN (HTTP "
+                                   f"{e.status}). Check the token has not "
+                                   f"been revoked or mistyped.") from None
+            raise
+        # Otherwise every path is "", which maps to ".", which exists: the
+        # mount guard would never notice, and PATH_FROM would get the blame.
+        if sample is not None and _blank_path(scene_from_video(sample)):
+            raise RuntimeError(BLANK_PATHS)
+        if self.cfg.stash.api_key:
+            log.warning("ignoring STASH_API_KEY: Cove mode never talks to Stash")
+        self._bootstrap_tags()
+
+    # -- the queue --------------------------------------------------------
+
+    def poll(self):
+        plan = self.refresh_plan()
+        if not plan.ids:
+            return []
+        scenes = []
+        for listed in self.client.find_tagged_videos(plan.ids):
+            # A list result has no captions and no tag names, and without the
+            # captions "already covered by foo.eng.srt" never fires. The
+            # queue is drained before the next poll, so this is one GET per
+            # video transcribed.
+            full = self.client.get_video(listed["id"])
+            if full is None:
+                continue
+            scene = scene_from_video(full)
+            # Untagged between the list and the read: finishing it would tag
+            # it done for work nobody asked for.
+            if self.targets_for(scene):
+                scenes.append(scene)
+        if any(_blank_path(s) for s in scenes):
+            raise cove.CoveError(BLANK_PATHS)
+        return scenes
+
+    @staticmethod
+    def parent_of(scene):
+        """The video, not its directory: Cove attaches a sidecar when that
+        video is rescanned, and a directory scan does not attach it at all."""
+        return scene["id"]
+
+    # -- finishing --------------------------------------------------------
+
+    def finish(self, scene, result):
+        """Add done/failed, then take the handled request tags off.
+
+        Both are merges on the server, so nothing is re-read and nothing
+        added meanwhile is lost. In this order a failure between the two
+        leaves the request visible rather than the video untagged.
+        """
+        outcome = self.done_id if result.ok else self.failed_id
+        if not self.client.add_video_tags(scene["id"], [outcome]):
+            log.info("  video %s is gone from Cove, nothing to tag", scene["id"])
+            return
+        handled = [t["id"] for t in scene["tags"]
+                   if t["id"] in self.plan.requests and t["id"] != outcome]
+        if handled:
+            self.client.remove_video_tags(scene["id"], handled)
+
+    def flush(self, pending):
+        """Rescan each video that gained a caption, one job per video.
+
+        Cove's directory scan neither attaches a caption to a video it
+        already has nor leaves the subtitle alone: it imports it as a
+        separate Text item. So it is never used.
+        """
+        if not pending:
+            return
+        ids = sorted(pending, key=lambda v: int(v) if v.isdigit() else 0)
+        pending.clear()
+        for vid in ids:
+            try:
+                self.client.rescan_video(vid)
+            except Exception as e:
+                log.error("  could not ask Cove to rescan video %s: %s", vid, e)

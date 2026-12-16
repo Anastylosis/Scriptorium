@@ -151,6 +151,15 @@ class StashCfg:
 
 
 @dataclass(frozen=True)
+class CoveCfg:
+    """Cove mode. `url` is the switch, for the same reason WATCH_DIRS is.
+    PATH_FROM/PATH_TO are shared with Stash mode, in StashCfg."""
+    url: str = ""
+    # repr=False keeps the token out of any logged or dumped config.
+    token: str = field(default="", repr=False)
+
+
+@dataclass(frozen=True)
 class WatchCfg:
     """Folder mode: a watched mount instead of a Stash library.
 
@@ -267,6 +276,7 @@ class IdentityCfg:
 @dataclass(frozen=True)
 class Config:
     stash: StashCfg = field(default_factory=StashCfg)
+    cove: CoveCfg = field(default_factory=CoveCfg)
     watch: WatchCfg = field(default_factory=WatchCfg)
     model: ModelCfg = field(default_factory=ModelCfg)
     tags: TagsCfg = field(default_factory=TagsCfg)
@@ -301,6 +311,16 @@ def from_env(env: Mapping[str, str] | None = None) -> Config:
             "WATCH_DIRS and STASH_URL are both set. One container reads one "
             "library: unset STASH_URL for folder mode, or unset WATCH_DIRS "
             "to keep talking to Stash.")
+    if cfg.cove.url and cfg.watch.dirs:
+        raise ConfigError(
+            "WATCH_DIRS and COVE_URL are both set. One container reads one "
+            "library: unset COVE_URL for folder mode, or unset WATCH_DIRS "
+            "to talk to Cove.")
+    if cfg.cove.url and _get(env, "STASH_URL", None) is not None:
+        raise ConfigError(
+            "COVE_URL and STASH_URL are both set. One container reads one "
+            "library: unset STASH_URL to talk to Cove, or unset COVE_URL "
+            "to keep talking to Stash.")
     if cfg.annotate.text:
         from .subtitles import TemplateError, validate_template
         try:
@@ -332,6 +352,10 @@ def _build(env) -> Config:
             api_key=_get(env, "STASH_API_KEY", ""),
             path_from=_get(env, "PATH_FROM", "/data"),
             path_to=_get(env, "PATH_TO", "/data"),
+        ),
+        cove=CoveCfg(
+            url=_get(env, "COVE_URL", "").rstrip("/"),
+            token=_get(env, "COVE_API_TOKEN", ""),
         ),
         watch=WatchCfg(
             dirs=_list(env, "WATCH_DIRS", []),

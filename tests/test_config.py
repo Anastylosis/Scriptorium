@@ -30,6 +30,8 @@ def test_empty_environment_yields_working_defaults():
     ("LLM_URL", ("ollama", "url"), "http://llm:8080"),
     ("HTTP_HOST", ("server", "host"), "127.0.0.1"),
     ("STATE_DIR", ("watch", "state_dir"), "/var/lib/scriptorium"),
+    ("COVE_URL", ("cove", "url"), "http://cove:5073"),
+    ("COVE_API_TOKEN", ("cove", "token"), "tk"),
 ])
 def test_every_string_env_var_is_wired(name, path, value):
     cfg = config.from_env({name: value})
@@ -86,6 +88,24 @@ def test_trailing_slash_is_stripped_from_urls():
 def test_request_tags_are_split_and_trimmed():
     cfg = config.from_env({"REQUEST_TAGS": " subs:en , subs:fr ,, "})
     assert cfg.tags.request == ["subs:en", "subs:fr"]
+
+
+def test_cove_api_token_is_never_shown():
+    cfg = config.from_env({"COVE_URL": "http://cove", "COVE_API_TOKEN": "tk"})
+    assert "tk" not in repr(cfg)
+
+
+def test_cove_is_off_by_default():
+    assert config.from_env({}).cove.url == ""
+
+
+@pytest.mark.parametrize("env,named", [
+    ({"COVE_URL": "http://c", "WATCH_DIRS": "/m"}, "WATCH_DIRS and COVE_URL"),
+    ({"COVE_URL": "http://c", "STASH_URL": "http://s"}, "COVE_URL and STASH_URL"),
+])
+def test_cove_refuses_to_share_a_container(env, named):
+    with pytest.raises(config.ConfigError, match=named):
+        config.from_env(env)
 
 
 def test_watch_dirs_are_split_and_trimmed():

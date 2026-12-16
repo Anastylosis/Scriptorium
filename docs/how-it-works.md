@@ -1,10 +1,10 @@
 # How it works
 
-There are two ways in — [a watched folder](folder-mode.md) and
-[Stash tags](stash-mode.md) — and they are the same worker underneath. The
-longer-term direction is a general self-hosted transcription and translation
-service with per-backend plugins; a mount and a Stash library are the two
-backends that exist today.
+There are three ways in — [a watched folder](folder-mode.md),
+[Stash tags](stash-mode.md) and [Cove tags](cove-mode.md) — and they are the
+same worker underneath. The longer-term direction is a general self-hosted
+transcription and translation service with per-backend plugins; a mount, a
+Stash library and a Cove library are the backends that exist today.
 
 ## Routing
 

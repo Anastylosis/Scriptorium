@@ -21,7 +21,9 @@ extra step — though a library server generally wants a scan before it notices.
 > mode writes the subtitle correctly and then stops, because attaching a
 > caption to a scene is something only a Stash scan does. You would get files
 > on disk, a player with no subtitle track, and nothing in any log to say why.
-> Folder mode is for libraries Stash has never heard of.
+> Folder mode is for libraries Stash has never heard of. The same goes for
+> Cove: use [Cove mode](cove-mode.md), which rescans each video so its
+> caption attaches.
 
 Stash-only settings — `PATH_FROM`, `PATH_TO`, `REQUEST_TAGS`, `STASH_API_KEY`,
 `TAG_DISCOVERY`, `CREATE_TAGS`, `IGNORE_TAGS`, `DONE_TAG` and `FAILED_TAG` —

@@ -65,13 +65,14 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 
 ## Stash mode
 
-Named at startup and ignored in folder mode.
+Named at startup and ignored in folder mode. Everything from `PATH_FROM` down
+applies to [Cove mode](#cove-mode) too.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `STASH_URL` | `http://stash:9999` | Leave unset in folder mode; setting it alongside `WATCH_DIRS` is refused |
+| `STASH_URL` | `http://stash:9999` | Leave unset in folder and Cove mode; setting it alongside `WATCH_DIRS` or `COVE_URL` is refused |
 | `STASH_API_KEY` | unset | Needed when Stash has authentication on: Settings → Security |
-| `PATH_FROM` | `/data` | Path prefix as Stash reports it |
+| `PATH_FROM` | `/data` | Path prefix as Stash or Cove reports it |
 | `PATH_TO` | `/data` | The same directory as this container sees it |
 | `TAG_DISCOVERY` | `auto` | `true` accepts any `subs:<lang>` tag; `false` pins the list to `REQUEST_TAGS`; `auto` discovers unless `REQUEST_TAGS` was narrowed |
 | `REQUEST_TAGS` | `subs:en,subs:es,subs:auto` | Fixed request list. Setting it to anything but this default turns discovery off under `auto` |
@@ -79,6 +80,16 @@ Named at startup and ignored in folder mode.
 | `IGNORE_TAGS` | unset | `subs:` tags to skip entirely |
 | `DONE_TAG` | `subs:done` | Replaces the request tag on success |
 | `FAILED_TAG` | `subs:failed` | Replaces the request tag on failure |
+
+## Cove mode
+
+Uses `PATH_FROM`, `PATH_TO` and every tag setting from [Stash mode](#stash-mode).
+See [Cove mode](cove-mode.md).
+
+| Variable | Default | Notes |
+|---|---|---|
+| `COVE_URL` | unset | e.g. `http://cove:5073`. Setting it is what turns Cove mode on. Leave `STASH_URL` and `WATCH_DIRS` unset |
+| `COVE_API_TOKEN` | unset | Needed when Cove has authentication on. Its user must be allowed to read files. Never logged or shown on the status page |
 
 ## Folder mode
 

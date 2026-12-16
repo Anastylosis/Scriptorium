@@ -1,0 +1,47 @@
+# Cove mode. Using Stash? See docker-compose.example.yml. Neither?
+# docker-compose.folder.example.yml.
+services:
+  scriptorium:
+    image: ghcr.io/anastylosis/scriptorium:latest
+    container_name: scriptorium
+    volumes:
+      # Read-write, at the same container path Cove uses, or set PATH_FROM/PATH_TO.
+      - /path/to/your/videos:/media
+      - scriptorium-models:/models
+    ports:
+      - "8088:8088"
+    environment:
+      - COVE_URL=http://cove:5073
+      # Only needed if authentication is on. The token's user must be
+      # allowed to read files.
+      - COVE_API_TOKEN=
+      - PATH_FROM=/media
+      - PATH_TO=/media
+      - MODEL=large-v3-turbo
+      - COMPUTE_TYPE=int8
+      - THREADS=6
+      - POLL_SECONDS=120
+      # Write subtitles as this user instead of root. Set both; see SECURITY.md.
+      # - PUID=1000
+      # - PGID=1000
+      # Any subs:<lang> tag you create in Cove is picked up automatically.
+      # Uncomment together with the ollama service below to enable
+      # translation into languages Whisper cannot produce directly.
+      # - OLLAMA_URL=http://ollama:11434
+      # - OLLAMA_MODEL=translategemma:4b
+    restart: unless-stopped
+
+  # Optional. Start with: docker compose --profile translate up -d
+  # The worker reaches it as http://ollama:11434 over the compose network, so
+  # no port is published: Ollama's API has no authentication.
+  ollama:
+    image: ollama/ollama:0.35.0
+    container_name: ollama
+    profiles: ["translate"]
+    volumes:
+      - ollama:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  scriptorium-models:
+  ollama:
