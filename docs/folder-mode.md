@@ -62,8 +62,9 @@ a marker asks for a language it has not been asked for before — so `touch
 subs.es` in a finished directory re-opens every video in it — or when a
 subtitle it wrote is deleted. When the video itself changed, the subtitles the
 worker wrote for the old version (the ones carrying its marker) are redone
-whatever `REGENERATE` says; a hand-made one is left alone. A failure is remembered the way `subs:failed`
-is; `WATCH_RETRY_FAILED=1` retries anyway, and deleting the ledger costs a
+whatever `REGENERATE` says; a hand-made one is left alone. A failure is
+remembered the way `subs:failed` is; `WATCH_RETRY_FAILED=1` retries it once per
+start-up rather than on every poll, and deleting the ledger costs a
 re-detection, never a subtitle. Entries for videos that are no longer there
 are dropped as they are noticed, so the file stays about as long as your
 library rather than growing forever. A directory that suddenly reads as empty

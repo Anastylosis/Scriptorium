@@ -221,6 +221,16 @@ def test_a_failure_is_remembered_the_way_subs_failed_is(tmp_path):
     assert len(retry.poll()) == 1
 
 
+def test_a_failure_is_not_retried_again_within_the_same_start_up(tmp_path):
+    # Retried every poll, a file that always fails was transcribed in full
+    # every poll for as long as the worker ran.
+    path = video(tmp_path / "clip.mkv")
+    lib = library(tmp_path, WATCH_LANGS="en", WATCH_RETRY_FAILED="1")
+    size, mtime = stat_of(path)
+    lib.ledger.record(path, size, mtime, ["en"], False, [])
+    assert lib.poll() == []
+
+
 def test_the_ledger_survives_a_restart(tmp_path):
     path = video(tmp_path / "clip.mkv")
     lib = library(tmp_path, WATCH_LANGS="en")

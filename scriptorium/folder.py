@@ -25,6 +25,7 @@ import glob
 import json
 import logging
 import os
+import secrets
 import time
 from pathlib import Path
 
@@ -119,6 +120,9 @@ class Ledger:
     def __init__(self, path):
         self.path = Path(path)
         self.entries = {}
+        # Identifies this start-up: WATCH_RETRY_FAILED retries a failure
+        # recorded by an earlier one, not on every poll of this one.
+        self.run = secrets.token_hex(8)
 
     def load(self):
         try:
@@ -161,7 +165,7 @@ class Ledger:
             return False
         if not set(requested) <= set(e.get("requested") or []):
             return False
-        if retry_failed and e.get("result") != "ok":
+        if retry_failed and e.get("result") != "ok" and e.get("run") != self.run:
             return False
         return all(Path(p).exists() for p in e.get("wrote") or [])
 
@@ -179,6 +183,7 @@ class Ledger:
             "mtime": int(mtime),
             "requested": list(requested),
             "result": "ok" if ok else "failed",
+            "run": self.run,
             "wrote": [str(p) for p in wrote],
             "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }
