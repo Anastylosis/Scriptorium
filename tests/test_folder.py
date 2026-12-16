@@ -1506,3 +1506,39 @@ def test_a_sidecar_that_cannot_be_written_does_not_fail_the_subtitle(
     result = w.process_scene(w.library.poll()[0])
     assert [t.action for t in result.targets] == [outcomes.WRITTEN]
     assert (tmp_path / "clip.en.srt").exists()
+
+
+class _DropsMount(Spoken):
+    """Whisper that, mid-transcription, sees the share go away."""
+
+    def __init__(self, src, text, share, away):
+        super().__init__(src, text)
+        self.share, self.away = share, away
+
+    def transcribe(self, path, language, task="transcribe", model=None,
+                   on_progress=None):
+        self.share.rename(self.away)
+        return super().transcribe(path, language, task, model, on_progress)
+
+
+def test_a_mount_dropping_during_a_redo_does_not_certify_the_old_subtitle(
+        tmp_path, monkeypatch):
+    # The old subtitle read as missing, so it was noted as new before a write
+    # that then failed; when the mount came back it was "held" and the entry
+    # went ok with the old text under REGENERATE=never.
+    share = tmp_path / "share"
+    path = video(share / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Spoken("en", "uno")
+    _run_once(w)
+    _change(path)
+    away = tmp_path / "away"
+    w.models = _DropsMount("en", "dos", share, away)
+    try:
+        _run_once(w)
+    finally:
+        if away.exists():
+            away.rename(share)
+    w.models = Spoken("en", "dos")
+    _run_once(w)
+    assert "dos" in (share / "clip.en.srt").read_text()

@@ -525,12 +525,17 @@ class Worker:
             # still hand-made.
             if not self._may_write(dest):
                 continue
+            # A mount that dropped mid-transcription hides the old subtitle,
+            # which would then be noted as new and certified when the write
+            # fails, or written into the bare mountpoint and certified there.
+            if not _visible(local):
+                raise FileNotFoundError(f"{local} is no longer visible")
             # A new file is recorded before the write, so a kill between the
             # two cannot leave it untracked; if the write fails, the record
             # names a file that is not there, which is filtered as missing.
             # An existing one (the old video's subtitle on a redo) only after:
             # recorded first, a failed write would certify the old text.
-            fresh = not _visible(dest)
+            fresh = dest not in self._stale and not _visible(dest)
             if fresh:
                 self.library.wrote(scene, [dest])
             subtitles.write_text(

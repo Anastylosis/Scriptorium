@@ -71,6 +71,7 @@ def test_the_language_just_heard_is_transcribed_not_translated(tmp_path, tag, he
     from scriptorium.worker import Worker
     w = Worker(config.from_env({}), status.Store(), client=object())
     w.models = _Heard()
+    (tmp_path / "clip.mp4").write_bytes(b"")
     got = w.produce(tmp_path / "clip.mp4", {"captions": []}, heard, tag, {}, 60.0)
     assert got.action == WRITTEN
     assert w.models.tasks == ["transcribe"]
