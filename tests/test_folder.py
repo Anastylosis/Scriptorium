@@ -1016,3 +1016,18 @@ def test_a_held_retry_does_not_transcribe_the_changed_video_again(
     entry = w.library.ledger.entries[str(path)]
     assert entry["result"] == "ok" and entry["stale"] == []
     assert w._rewritten == {}
+
+
+def test_a_deleted_stale_subtitle_takes_its_sidecar_with_it(tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, ANNOTATE_SIDECAR="1")
+    w.models = Spoken("es", "hola")
+    _run_once(w)
+    es = tmp_path / "clip.es.srt"
+    side = Path(str(es) + ".scriptorium.json")
+    assert es.exists() and side.exists()
+    _change(path)
+    w.models = Spoken("en", "hello")
+    _run_once(w)
+    assert not es.exists() and not side.exists()
+    assert (tmp_path / "clip.en.srt.scriptorium.json").exists()

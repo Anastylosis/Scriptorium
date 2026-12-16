@@ -58,7 +58,8 @@ reports for each scene. It never deletes or modifies a video, and it will not
 overwrite or delete an existing subtitle unless you set `REGENERATE`. One
 exception: in folder mode, a subtitle it wrote itself (carrying its marker) for
 a video that has since changed is rewritten, or removed if the new version no
-longer needs that language, whatever `REGENERATE` says.
+longer needs that language (together with its `.scriptorium.json` sidecar,
+if any), whatever `REGENERATE` says.
 
 It runs as root inside the container so that it can write into media
 directories owned by arbitrary users, which is the same posture as the

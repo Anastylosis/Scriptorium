@@ -290,6 +290,7 @@ class Worker:
                 continue
             try:
                 path.unlink()
+                subtitles.sidecar_for(path).unlink(missing_ok=True)
             except OSError as e:
                 log.warning("  could not remove outdated %s: %s", path.name, e)
             else:
