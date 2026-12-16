@@ -247,6 +247,23 @@ def test_a_ledger_of_the_wrong_shape_is_ignored_like_a_corrupt_one(
     assert len(library(tmp_path).poll()) == 1
 
 
+@pytest.mark.parametrize("bad", [{"mtime": "soon"}, {"mtime": None},
+                                 {"mtime": 1.0, "requested": "en"}])
+def test_a_malformed_entry_is_dropped_and_the_poll_survives(tmp_path, bad):
+    # int() on a bad mtime used to raise inside poll(), on every poll, for
+    # the life of the ledger.
+    path = video(tmp_path / "clip.mkv")
+    state = tmp_path / ".state"
+    state.mkdir()
+    entry = {"size": path.stat().st_size, "requested": ["en"],
+             "result": "ok", "wrote": []}
+    entry.update(bad)
+    (state / "ledger.json").write_text(json.dumps({str(path): entry}))
+    lib = library(tmp_path, WATCH_LANGS="en")
+    assert len(lib.poll()) == 1
+    assert str(path) not in lib.ledger.entries
+
+
 def test_finishing_records_what_was_written(tmp_path):
     path = video(tmp_path / "clip.mkv")
     (tmp_path / "clip.en.srt").write_text("1\n")

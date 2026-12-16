@@ -100,6 +100,13 @@ def ignored_stash_settings(cfg):
     return [name for name, set_ in checks if set_]
 
 
+def _well_formed(entry):
+    mtime = entry.get("mtime")
+    return (isinstance(mtime, (int, float)) and not isinstance(mtime, bool)
+            and isinstance(entry.get("requested", []), list)
+            and isinstance(entry.get("wrote", []), list))
+
+
 class Ledger:
     """What has already been done, keyed on the file as it was when we did it.
 
@@ -119,6 +126,15 @@ class Ledger:
             if isinstance(data, dict):
                 self.entries = {k: v for k, v in data.items()
                                 if isinstance(v, dict)}
+                bad = [k for k, v in self.entries.items() if not _well_formed(v)]
+                for k in bad:
+                    del self.entries[k]
+                if bad:
+                    # Re-detection for these files, not a poll that raises
+                    # every time.
+                    log.warning("dropped %d malformed ledger entr%s in %s",
+                                len(bad), "y" if len(bad) == 1 else "ies",
+                                self.path)
             else:
                 log.warning("ignoring ledger %s: not a JSON object", self.path)
                 self.entries = {}
