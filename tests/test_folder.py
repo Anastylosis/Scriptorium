@@ -1494,6 +1494,8 @@ def test_a_sidecar_that_cannot_be_written_does_not_fail_the_subtitle(
     # then cannot be encoded: the subtitle had landed but the target failed.
     from scriptorium import subtitles as subs_mod
     video(tmp_path / "clip.mkv")
+    old = tmp_path / ("clip.en.srt" + subs_mod.SIDECAR_SUFFIX)
+    old.write_text("{}")                # left by an earlier version
     w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en",
                       ANNOTATE_SIDECAR="true")
     real = subs_mod.write_text
@@ -1506,6 +1508,7 @@ def test_a_sidecar_that_cannot_be_written_does_not_fail_the_subtitle(
     result = w.process_scene(w.library.poll()[0])
     assert [t.action for t in result.targets] == [outcomes.WRITTEN]
     assert (tmp_path / "clip.en.srt").exists()
+    assert not old.exists()
 
 
 class _DropsMount(Spoken):

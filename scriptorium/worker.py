@@ -2,6 +2,7 @@
 the outcome. Which library it is — Stash, Cove, or a watched folder — is `library`'s
 business, not this module's."""
 
+import contextlib
 import logging
 import os
 import threading
@@ -555,6 +556,9 @@ class Worker:
                                                       media=str(local)),
                                          subtitles.sidecar_for(dest))
                 except Exception as e:
+                    # An old sidecar would describe the previous text.
+                    with contextlib.suppress(OSError):
+                        subtitles.sidecar_for(dest).unlink()
                     log.warning("  could not write the sidecar for %s: %s",
                                 dest.name, e)
         return wrote
