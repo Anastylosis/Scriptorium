@@ -74,7 +74,8 @@ written, so a video whose attempt did not finish — the LLM unreachable, a
 restart, a dropped mount — still has its files tracked on the next attempt,
 and redone if the video was replaced in place in between. A video deleted,
 and copied back only after a poll has noticed it gone, is a new file to the
-ledger; its old subtitles are kept as they are and not redone. Entries for videos that are
+ledger: its old subtitles are no longer redone on their own account, and
+`REGENERATE` decides, as for any existing file. Entries for videos that are
 no longer there are dropped as they are noticed, so the file stays about as
 long as your library rather than growing forever. A directory that suddenly reads as empty
 — an unmounted share — does not count as the videos being gone.
