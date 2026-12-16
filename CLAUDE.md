@@ -128,8 +128,9 @@ These cause silent failures, not errors:
   poll, so under `if-ours`/`always` a file of ours is not overwritten while a
   same-stem video that is not asking sits beside it
   (`TaggedLibrary.sleeping_siblings`): it may be that sibling's transcript.
-  Any video format counts there (a broad list, not `WATCH_EXTENSIONS`): it is
-  what Stash or Cove scans.
+  Any video format counts there: a broad list (Stash's default video
+  extensions and a few more, not `WATCH_EXTENSIONS`). Cove's own set is
+  unverified.
   Files this scene already wrote (an earlier target, or a held attempt) are
   exempt, as are the scene's own other files (merged duplicates; Cove keeps
   them in `other_paths`, since `files[0]` must stay the one it plays), or its

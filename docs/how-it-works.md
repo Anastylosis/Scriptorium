@@ -79,7 +79,9 @@ this is an estimate: where the words fall inside a sentence is not known.
 A piece too short to be shown for its share of the time is merged into its
 neighbour rather than flashed or overlapped, so without word timings a cue can
 run past 84 columns (about 4% of cues in a realistic mix, up to roughly 127).
-`WORD_TIMESTAMPS=true` times them properly.
+`WORD_TIMESTAMPS=true` times them properly, though a cue can still run past 84
+columns there: segments that start together are merged, up to two screens
+(168 columns), because the earlier one has no room to be shown.
 
 ### Word timestamps
 
