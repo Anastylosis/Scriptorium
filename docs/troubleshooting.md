@@ -54,6 +54,10 @@ filename sorts first gets the subtitle; the other is refused with this reason
 Cove attach `clip.en.srt` to both videos, so the one file serves the pair.
 Rename one video if they really are different content.
 
+Only a video that is itself asking for subtitles counts. A `clip.mkv` that
+nothing requests (no `subs:` tag in Stash, no `subs.<lang>` marker in folder
+mode, an extension not in `WATCH_EXTENSIONS`) does not block `clip.mp4`.
+
 ## `Stash HTTP 401`
 
 Authentication is on. Generate an API key in Settings → Security and set

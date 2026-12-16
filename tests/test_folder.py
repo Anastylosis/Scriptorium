@@ -848,3 +848,13 @@ def test_a_neighbour_that_is_not_a_video_is_no_rival(tmp_path, monkeypatch):
     (tmp_path / "clip.nfo").write_text("x")
     w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
     assert _results(w)["clip.mp4"].action == outcomes.WRITTEN
+
+
+def test_an_unwatched_extension_beside_the_video_is_no_rival(tmp_path, monkeypatch):
+    # Nothing is ever asked for clip.avi, so it cannot claim clip.en.srt.
+    video(tmp_path / "clip.mp4")
+    video(tmp_path / "clip.avi")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en",
+                      WATCH_EXTENSIONS="mp4")
+    assert _results(w)["clip.mp4"].action == outcomes.WRITTEN
+    assert (tmp_path / "clip.en.srt").exists()

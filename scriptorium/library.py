@@ -10,6 +10,7 @@ A library answers:
     bootstrap()        connect, create what is missing, fail loudly if it can't
     poll()             the scenes waiting, in the order to do them
     to_local(scene)    the path this container can open
+    rivals(local)      the other videos asking for a subtitle beside this one
     targets_for(scene) the languages that scene is asking for
     parent_of(scene)   the key rescans are batched under: the directory as
                        the library names it, or for Cove the video itself
@@ -61,6 +62,7 @@ class TaggedLibrary:
         self.discover, self._discover_note = tags.discovery_enabled(cfg.tags)
         self.plan = tags.Plan()
         self.done_id = self.failed_id = ""
+        self._asking = []
 
     def requested(self):
         return self.plan.names()
@@ -92,6 +94,9 @@ class TaggedLibrary:
 
     def to_local(self, scene):
         return self.mapper.to_local(scene["files"][0]["path"])
+
+    def rivals(self, local):
+        return self._asking
 
     def targets_for(self, scene):
         """The languages this scene is asking for, by tag id.
@@ -142,7 +147,9 @@ class StashLibrary(TaggedLibrary):
         # Re-read the tag set each poll so a language tag created since
         # startup is honoured without a restart.
         plan = self.refresh_plan()
-        return self.client.find_tagged_scenes(plan.ids) if plan.ids else []
+        scenes = self.client.find_tagged_scenes(plan.ids) if plan.ids else []
+        self._asking = [self.to_local(s) for s in scenes if s.get("files")]
+        return scenes
 
     @staticmethod
     def parent_of(scene):
@@ -309,6 +316,7 @@ class CoveLibrary(TaggedLibrary):
                 scenes.append(scene)
         if any(_blank_path(s) for s in scenes):
             raise cove.CoveError(BLANK_PATHS)
+        self._asking = [self.to_local(s) for s in scenes if s.get("files")]
         return scenes
 
     @staticmethod

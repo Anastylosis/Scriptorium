@@ -369,6 +369,16 @@ class FolderLibrary:
     def to_local(self, scene):
         return Path(scene["files"][0]["path"])
 
+    def rivals(self, local):
+        # Every watched video is asked for (WATCH_LANGS applies to all), so
+        # each one beside this claims its name.
+        try:
+            names = os.listdir(local.parent)
+        except OSError:
+            return []
+        return [local.parent / n for n in names
+                if Path(n).suffix.lower() in self.extensions]
+
     def targets_for(self, scene):
         return list(scene.get("targets") or [])
 
