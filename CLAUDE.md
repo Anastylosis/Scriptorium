@@ -91,8 +91,11 @@ tuple; there is no Cue class.
 - `finish()` also claims our subtitles already on disk for a requested
   language (and the heard one): an attempt that never reached `finish()` (held
   for a retry, vanished mid-work) wrote them, and the retry skips them as
-  existing. Not those another entry claims, a same-stem sibling could own, or
-  that are still `stale`.
+  existing. Not those another entry claims or that are still `stale`; and with
+  a same-stem sibling only for the first-sorting video, and only when the
+  attempt wrote something itself (a lost ledger writes nothing and looks the
+  same as a cut-short attempt, so those files stay unclaimed). An attempt
+  killed after its last write but before `finish()` is that same case.
 - `outcomes.Scene.wrote` exists because the ledger cannot rebuild what landed
   from the targets: the salvaged transcript is written under a language nobody
   asked for, by a target that then failed.
@@ -296,7 +299,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-818 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+819 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

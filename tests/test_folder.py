@@ -1069,6 +1069,10 @@ def test_a_lost_ledger_does_not_hand_a_shared_name_to_the_first_sorting_video(
     w.models = Spoken("en", "avi two")
     _run_once(w)
     assert "from mp4" in en.read_text()
+    assert str(en) not in w.library.ledger.entries[str(avi)]["wrote"]
+    _replace(avi, "a third encode of it", 300)
+    _run_once(w)
+    assert "from mp4" in en.read_text()
 
 
 def test_a_deleted_stale_subtitle_takes_its_sidecar_with_it(tmp_path, monkeypatch):
@@ -1170,5 +1174,32 @@ def test_a_new_language_file_replaced_while_held_is_transcribed_afresh(
     w.ollama.translate = _tr
     w.run()
     assert w.models.transcribed == 1
+    assert "tres" in (tmp_path / "clip.es.srt").read_text()
+    assert "EN:tres" in (tmp_path / "clip.en.srt").read_text()
+
+
+def test_a_same_stem_pair_cut_short_still_redoes_every_language_on_change(
+        tmp_path, monkeypatch):
+    # clip.avi wrote clip.es.srt and the process died before finish(). After
+    # the restart the ledger listed only clip.en.srt, so a changed clip.avi
+    # kept the old clip.es.srt and translated English from it.
+    avi = video(tmp_path / "clip.avi", "v1")
+    video(tmp_path / "clip.mp4", "zz")
+
+    def boom(cues, src, dst, on_progress=None):
+        raise SystemExit(0)
+
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en,es")
+    w.models = Spoken("es", "uno")
+    w.ollama.translate = boom
+    with pytest.raises(SystemExit):
+        _run_once(w)
+    assert "uno" in (tmp_path / "clip.es.srt").read_text()
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en,es")
+    w.models = Spoken("es", "dos")
+    _run_once(w)
+    _change(avi)
+    w.models = Spoken("es", "tres")
+    _run_once(w)
     assert "tres" in (tmp_path / "clip.es.srt").read_text()
     assert "EN:tres" in (tmp_path / "clip.en.srt").read_text()

@@ -444,14 +444,18 @@ class FolderLibrary:
         retry, or cut short by a mount drop) left them, and the retry skipped
         them as existing. Untracked, a changed video would never replace them.
 
-        Never one another video's entry claims, or one a same-stem sibling
-        could own."""
+        Never one another video's entry claims. With a same-stem sibling, only
+        when this attempt wrote something itself, and only for the first-sorting
+        video: a lost ledger looks just like that and writes nothing, and the
+        sibling may have written the file."""
         wanted = {t.lang for t in result.targets}
         wanted.update(t for t in self.targets_for(scene) if t != AUTO)
         if result.src:
             wanted.add(result.src)
         # A stale file is the old video's: it stays stale until rewritten.
         claimed = {str(p) for p in scene.get("stale") or ()}
+        shared = self._same_stem(path) and not (
+            result.wrote and subtitles.stem_rival(path, self.rivals(path)) is None)
         found = []
         for lang in sorted(wanted):
             for fmt in self.cfg.output.formats:
@@ -459,7 +463,7 @@ class FolderLibrary:
                 if (dest.exists() and str(dest) not in claimed
                         and not self.owned_elsewhere(scene, dest)
                         and subtitles.looks_generated(dest)
-                        and not self._same_stem(path)):
+                        and not shared):
                     found.append(str(dest))
         return found
 
