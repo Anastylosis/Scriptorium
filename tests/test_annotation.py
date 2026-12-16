@@ -101,11 +101,13 @@ def test_start_goes_first():
     assert out[1:] == cues
 
 
-def test_start_is_skipped_when_dialogue_begins_immediately():
-    # Better no marker than one covering the opening line.
+def test_start_falls_back_to_the_end_when_dialogue_begins_immediately():
+    # Every generated file must carry the marker, or it looks hand-made.
     cues = [(0.4, 2.0, "hello")]
-    assert annotation_cue(cues, PROV, mode="start", seconds=3.0) is None
-    assert with_annotation(cues, PROV, mode="start") == cues
+    cue = annotation_cue(cues, PROV, mode="start", seconds=3.0)
+    assert cue is not None and cue[0] > cues[-1][1]
+    out = with_annotation(cues, PROV, mode="start")
+    assert out[0] == cues[0] and MARKER in out[-1][2]
 
 
 def test_none_produces_byte_identical_output():

@@ -20,8 +20,8 @@ seconds of slack, and a marker crammed backwards over the closing line would
 be worse. A marker long enough to distort that signal is reined in.
 
 Set `ANNOTATE=start` to put it first instead — useful if you want to know what
-made a file before watching it. It is skipped automatically when dialogue
-begins too early to fit. `ANNOTATE=none` turns it off, and produces output
+made a file before watching it. When dialogue begins too early to fit,
+it goes at the end as usual, so every generated file carries it. `ANNOTATE=none` turns it off, and produces output
 byte-identical to having never enabled it.
 
 `ANNOTATE_TEXT` takes a template. Available placeholders: `{marker}`, `{tool}`,

@@ -236,9 +236,11 @@ def annotation_cue(cues, prov, mode="end", seconds=3.0, gap=1.0,
 
     if mode == "start":
         first = cues[0][0]
-        if first < seconds + 0.5:
-            return None          # would land on top of the opening line
-        return (0.0, min(seconds, first - 0.25), text)
+        if first >= seconds + 0.5:
+            return (0.0, min(seconds, first - 0.25), text)
+        # No room before the opening line. Falling back to the end rather than
+        # to nothing: a file without a marker reads as hand-made, and
+        # REGENERATE=if-ours would never touch it again.
 
     last = cues[-1][1]
     start = last + gap
@@ -261,7 +263,7 @@ def with_annotation(cues, prov, **kw):
     cue = annotation_cue(cues, prov, **kw)
     if cue is None:
         return list(cues)
-    if kw.get("mode", "end") == "start":
+    if cue[0] < cues[0][0]:
         return [cue] + list(cues)
     return list(cues) + [cue]
 
