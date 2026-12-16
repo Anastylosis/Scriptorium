@@ -107,6 +107,9 @@ class Worker:
         self._llm_ready = True
         # scene id -> (retries so far, monotonic time it is next due)
         self._retries = {}
+        # Scenes a dry run has already looked at: nothing is written, so the
+        # same queue would otherwise be transcribed again on every poll.
+        self._dry_seen = set()
         self._now = time.monotonic
 
     # -- setup ------------------------------------------------------------
@@ -566,6 +569,8 @@ class Worker:
 
             polled = scenes
             scenes = self._due(polled)
+            if cfg.run.dry_run:
+                scenes = [s for s in scenes if s["id"] not in self._dry_seen]
             self.store.update(queue=len(scenes), retry_waiting=len(self._retries))
             if scenes:
                 log.info("queue: %d scene(s)", len(scenes))
@@ -603,6 +608,7 @@ class Worker:
                         pending_scans.add(self.library.parent_of(scene))
                     raise
                 if cfg.run.dry_run:
+                    self._dry_seen.add(scene["id"])
                     continue
                 if (result.invisible and self.library.guards_mount
                         and not self._mount_alive(polled, scene)):

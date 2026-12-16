@@ -11,7 +11,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `DRY_RUN` | `0` | Log what would be written, change nothing, leave tags alone |
+| `DRY_RUN` | `0` | Log what would be written, change nothing, leave tags alone. Without `RUN_ONCE`, each scene is looked at once per start-up, not on every poll |
 | `RUN_ONCE` | `0` | Drain the queue and exit, for cron-style use |
 | `POLL_SECONDS` | `120` | Queue poll interval, in seconds (at least 1) |
 | `REGENERATE` | `never` | `never`, `if-ours`, `always` — see [Regenerating](generated-subtitles.md#regenerating) |
