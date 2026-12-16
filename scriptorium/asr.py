@@ -95,6 +95,11 @@ def _reading_limit(text):
     return min(max(_reading_seconds(text), MIN_CUE_SECONDS), MAX_CUE_SECONDS)
 
 
+def _join(a, b):
+    """Two pieces of one line again; unspaced scripts have no space to put back."""
+    return a + ("" if CJK.match(b[0]) or CJK.match(a[-1]) else " ") + b
+
+
 def _split_text(text):
     """Break text into pieces of at most MAX_CUE_CHARS columns: at sentence
     ends, else clause marks, else spaces, else anywhere (unspaced scripts)."""
@@ -137,9 +142,7 @@ def _split_segment(start, end, text):
         i = sizes.index(min(sizes))
         j = i - 1 if i and (i == len(pieces) - 1 or sizes[i - 1] <= sizes[i + 1]) else i + 1
         a, b = sorted((i, j))
-        # Unspaced scripts carry no space between pieces to put back.
-        glue = "" if CJK.match(pieces[b][0]) or CJK.match(pieces[a][-1]) else " "
-        pieces[a:b + 1] = [pieces[a] + glue + pieces[b]]
+        pieces[a:b + 1] = [_join(pieces[a], pieces[b])]
         sizes[a:b + 1] = [sizes[a] + sizes[b]]
     if len(pieces) < 2:
         return [(start, end, text)]
@@ -245,9 +248,13 @@ def clean(segments, on_progress=None, words=False):
             if out:
                 p_start, p_end, p_text = out[-1]
                 if p_end > start - CUE_GAP_SECONDS:
-                    out[-1] = (p_start,
-                               max(start - CUE_GAP_SECONDS, p_start + 0.05),
-                               p_text)
+                    if start - CUE_GAP_SECONDS < p_start + 0.05:
+                        # No room left to show the previous cue: it starts
+                        # with this one, and a sliver over it would overlap.
+                        out.pop()
+                        start, cue_text = p_start, _join(p_text, cue_text)
+                    else:
+                        out[-1] = (p_start, start - CUE_GAP_SECONDS, p_text)
             out.append((start, end, cue_text))
     return out
 

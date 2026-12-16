@@ -485,3 +485,18 @@ def test_merged_unspaced_pieces_gain_no_space(end):
     out = s.clean([seg(0.0, end, text)])
     assert "".join(texts(out)) == text
     assert not any(" " in t for t in texts(out))
+
+
+def test_a_cue_starting_with_the_next_is_merged_not_left_as_a_sliver():
+    # A zero-length segment followed at the same timestamp used to be trimmed
+    # to 0.05 s, overlapping the cue it came with.
+    out = s.clean([seg(5.0, 5.0, "Hi"), seg(5.0, 8.0, "there friend")])
+    assert texts(out) == ["Hi there friend"]
+    assert out[0][0] == 5.0 and out[0][1] > 5.5
+
+
+def test_cues_never_overlap_when_segments_share_a_start():
+    out = s.clean([seg(1.0, 1.0, "A"), seg(1.0, 1.02, "B"), seg(1.0, 4.0, "C"),
+                   seg(4.5, 6.0, "D")])
+    assert all(a[1] <= b[0] for a, b in pairwise(out))
+    assert " ".join(texts(out)).split() == ["A", "B", "C", "D"]
