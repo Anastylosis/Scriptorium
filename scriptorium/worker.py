@@ -204,7 +204,9 @@ class Worker:
         if result is None or (not result.ok and not _visible(local)):
             log.error("  ERROR path no longer visible to this container: %s",
                       local)
-            return outcomes.not_visible(local)
+            # What already landed still needs its scan.
+            return outcomes.not_visible(local)._replace(
+                wrote=tuple(sorted(self._written)))
         return result
 
     def _work(self, local, scene, wanted, files, label):
@@ -675,6 +677,8 @@ class Worker:
                 raised = False
                 try:
                     result = self.process_scene(scene)
+                    if result.invisible and self._written:
+                        pending_scans.add(self.library.parent_of(scene))
                 except outcomes.Unwritable as e:
                     if not self._writable_elsewhere(polled, scene):
                         blind = str(e)

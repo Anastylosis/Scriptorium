@@ -186,7 +186,8 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   the same poll is visible right now**; otherwise nothing is tagged and the
   poll stops (a wrong `PATH_TO` or dropped mount used to fail the whole queue).
   `_visible` treats any `OSError` from `stat` as not visible: a dead FUSE mount
-  or stale NFS handle raises.
+  or stale NFS handle raises. A scene that vanishes after a subtitle landed keeps that
+  file in `wrote` and queues its scan, tagged or not.
 - `translate.is_transient` alone decides an LLM failure is worth retrying
   (unreachable, 5xx, 408/429, truncated reply), asked only of the LLM call. A
   retried scene skips `finish()` but still queues its rescan; the backoff is in
@@ -273,7 +274,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-783 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+784 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

@@ -305,3 +305,32 @@ def test_the_translate_model_is_not_loaded_for_a_scene_that_does_not_need_it(tmp
     assert w.run() == 0
     assert w.models.loads == 0
     assert (tmp_path / "b.ja.srt").exists()
+
+
+def test_a_mount_dropping_after_a_subtitle_landed_still_rescans_it(tmp_path):
+    (tmp_path / "a.mp4").write_bytes(b"")
+    sc = scenes("a.mp4")
+    sc[0]["tags"] = [{"id": "j"}, {"id": "e"}]
+    client = Batch(sc)
+    w = worker(tmp_path, client, MODEL="large-v3")
+    w.library.plan = tags.Plan(
+        requests={"j": tags.RequestTag("j", "subs:ja", "ja"),
+                  "e": tags.RequestTag("e", "subs:en", "en")},
+        done_id="d", failed_id="f")
+
+    class Models(Cues):
+        def detect_language(self, path, duration):
+            return "ja", 1.0
+
+        def transcribe(self, path, language, task="transcribe", model=None,
+                       on_progress=None):
+            if task == "translate":
+                (tmp_path / "a.mp4").unlink()
+                raise OSError("Transport endpoint is not connected")
+            return super().transcribe(path, language, task, model, on_progress)
+
+    w.models = Models()
+    assert w.run() == 1
+    assert (tmp_path / "a.ja.srt").exists()
+    assert client.updates == []
+    assert client.scans == [["/data"]]
