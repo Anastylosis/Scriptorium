@@ -20,8 +20,17 @@ log = logging.getLogger(__name__)
 # So cap what a cue may occupy. 7s is the usual broadcast ceiling for a single
 # subtitle event; the floor keeps a one-word cue on screen long enough to read.
 # The true end is not recoverable here -- only bounded.
+#
+# Without word timings the bound also follows the text: a two-word cue whose end
+# was stretched would otherwise sit there for the full 7s. 15 characters per
+# second is the usual adult reading speed; the pad covers reaction time. A
+# CJK character carries about three Latin ones, so it counts as three.
 MAX_CUE_SECONDS = 7.0
 MIN_CUE_SECONDS = 1.2
+READING_CPS = 15.0
+READING_PAD = 1.0
+CJK_WEIGHT = 3
+CJK = re.compile("[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0002fa1f]")
 # Roughly one frame at 25fps: enough that two cues never render stacked.
 CUE_GAP_SECONDS = 0.04
 # Two 42-character lines. Only enforced when word timings let a split be timed.
@@ -51,6 +60,12 @@ def whisper_translates(name: str) -> bool:
     silently returns a transcript in the source language. So English output
     must not be routed through Whisper when running a turbo model."""
     return "turbo" not in name.lower()
+
+
+def _reading_limit(text):
+    """How long `text` may stay up when its end is not trustworthy."""
+    n = len(text) + (CJK_WEIGHT - 1) * len(CJK.findall(text))
+    return min(max(n / READING_CPS + READING_PAD, MIN_CUE_SECONDS), MAX_CUE_SECONDS)
 
 
 def _usable_words(s):
@@ -94,7 +109,7 @@ def clean(segments, on_progress=None, words=False):
     """Drop hallucinations, and bound how long a cue may hold the screen.
 
     Junk phrases, silence artefacts and repeat loops are filtered out; every
-    surviving cue is clamped to MAX_CUE_SECONDS and trimmed back if it would
+    surviving cue is clamped to MAX_CUE_SECONDS (less, for short text) and trimmed back if it would
     overlap the cue after it (see MAX_CUE_SECONDS on why faster-whisper hands
     us ends that run minutes past the speech).
 
@@ -127,14 +142,17 @@ def clean(segments, on_progress=None, words=False):
                 continue
         else:
             prev, repeats = norm, 0
-        cues = [(s.start, s.end, text)]
+        cues, timed = [(s.start, s.end, text)], False
         if words:
             w = _usable_words(s)
             if w:
                 cues = ([(w[0].start, w[-1].end, text)]
                         if len(text) <= MAX_CUE_CHARS else _split_words(w)) or cues
+                timed = True
         for start, end, cue_text in cues:
-            end = max(min(end, start + MAX_CUE_SECONDS), start + MIN_CUE_SECONDS)
+            # Word-timed ends are real, so only the broadcast ceiling applies.
+            limit = MAX_CUE_SECONDS if timed else _reading_limit(cue_text)
+            end = max(min(end, start + limit), start + MIN_CUE_SECONDS)
             # Trim the previous cue rather than looking ahead: clean() consumes
             # segments lazily and that iteration is the progress bar, so it must
             # not buffer one to peek at the next.

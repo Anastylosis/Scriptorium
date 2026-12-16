@@ -64,7 +64,10 @@ screen until the next person speaks — minutes, on sparse audio. The giveaway
 is cues that are exactly contiguous, which real speech never is. Every cue is
 therefore capped at 7 seconds (the usual broadcast ceiling for one subtitle),
 floored at 1.2 so a single word is readable, and trimmed back if the next cue
-starts sooner. Subtitles written before 0.9.1 can hold the screen this way.
+starts sooner. Short text gets less than 7: a cue stays up for its length at
+15 characters a second plus one second, so a two-word cue with a stretched end
+is gone in about 1.5 seconds. Chinese, Japanese and similar characters count
+as three, since each carries more. Subtitles written before 0.9.1 can hold the screen this way.
 
 ### Word timestamps
 
@@ -74,7 +77,8 @@ first word and ends at its last. A cue longer than 84 characters (two 42-column
 lines) is also split into consecutive cues, each timed from its own words,
 breaking after sentence punctuation where there is any and at the longest
 pause otherwise. The 7-second ceiling, 1.2-second floor and trimming still
-apply as a backstop. Languages written without spaces work the same way.
+apply as a backstop; the reading-speed limit does not, because the word
+timings are the true ends. Languages written without spaces work the same way.
 This makes transcription slower, so it is off by default; with it off the
 output is unchanged.
 

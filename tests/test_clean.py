@@ -81,8 +81,8 @@ def test_repeat_detection_ignores_punctuation_and_case():
 
 
 def test_timings_are_preserved():
-    out = s.clean([seg(1.25, 3.5, "x")])
-    assert out == [(1.25, 3.5, "x")]
+    out = s.clean([seg(1.25, 3.5, "a fair few words here")])
+    assert out == [(1.25, 3.5, "a fair few words here")]
 
 
 def test_progress_is_reported_for_dropped_segments_too():
@@ -117,7 +117,7 @@ def test_a_cue_may_not_hold_the_screen_past_the_ceiling():
     # The VAD timestamp-restore artefact: two words restored to the far side
     # of a removed silence, holding the screen for nine minutes.
     out = s.clean([seg(30.0, 570.0, "Daddy.")])
-    assert out == [(30.0, 30.0 + s.MAX_CUE_SECONDS, "Daddy.")]
+    assert out == [(30.0, 30.0 + s._reading_limit("Daddy."), "Daddy.")]
 
 
 def test_a_short_cue_is_held_long_enough_to_read():
@@ -126,8 +126,9 @@ def test_a_short_cue_is_held_long_enough_to_read():
 
 
 def test_speech_inside_the_ceiling_is_left_alone():
-    out = s.clean([seg(4.0, 9.5, "a line that really does run five seconds")])
-    assert out == [(4.0, 9.5, "a line that really does run five seconds")]
+    line = "a line that really does run five and a half seconds, said without any hurry"
+    out = s.clean([seg(4.0, 9.5, line)])
+    assert out == [(4.0, 9.5, line)]
 
 
 def test_contiguous_cues_are_separated_not_stacked():
@@ -135,13 +136,14 @@ def test_contiguous_cues_are_separated_not_stacked():
     # be on screen when the next one arrives.
     out = s.clean([seg(0.0, 100.0, "first"), seg(100.0, 200.0, "second")])
     assert out[0][1] < out[1][0], "cues still overlap"
-    assert out[0][1] == s.MAX_CUE_SECONDS
+    assert out[0][1] == s._reading_limit("first")
 
 
 def test_a_clamped_cue_still_yields_to_one_that_starts_sooner():
     # Here the ceiling alone is not enough: the next line arrives 3s in, so
     # the trim has to pull the first cue back off the screen.
-    out = s.clean([seg(0.0, 100.0, "first"), seg(3.0, 4.0, "second")])
+    first = "a line long enough to be allowed a few seconds"
+    out = s.clean([seg(0.0, 100.0, first), seg(3.0, 4.0, "second")])
     assert out[0][1] == 3.0 - s.CUE_GAP_SECONDS
     assert out[0][1] < out[1][0], "cues still overlap"
 
@@ -160,7 +162,32 @@ def test_clamping_survives_a_dropped_segment_in_between():
                    seg(10.0, 20.0, "Thanks for watching"),
                    seg(95.0, 96.0, "also real")])
     assert texts(out) == ["real", "also real"]
-    assert out[0][1] == s.MAX_CUE_SECONDS
+    assert out[0][1] == s._reading_limit("real")
+
+
+def test_a_short_cue_with_a_stretched_end_does_not_hold_the_screen():
+    out = s.clean([seg(10.0, 50.0, "Yes sir.")])
+    assert out == [(10.0, 10.0 + 8 / s.READING_CPS + s.READING_PAD, "Yes sir.")]
+    assert out[0][1] - out[0][0] < 3
+
+
+def test_the_reading_limit_grows_with_the_text_up_to_the_ceiling():
+    assert s._reading_limit("x" * 60) == pytest.approx(60 / s.READING_CPS + s.READING_PAD)
+    assert s._reading_limit("x" * 100) == s.MAX_CUE_SECONDS
+
+
+def test_cjk_text_is_given_longer_per_character():
+    kana = "これはとても長い文章です"
+    latin = "x" * len(kana)
+    assert s._reading_limit(kana) > s._reading_limit(latin)
+    out = s.clean([seg(0.0, 60.0, kana)])
+    assert out[0][1] == pytest.approx(s._reading_limit(kana))
+
+
+def test_word_timed_cues_keep_their_spoken_length():
+    # Real word timings: a held note is not an artefact, so no reading cap.
+    out = s.clean([wseg([word(10.0, 15.0, "Aaah")])], words=True)
+    assert out == [(10.0, 15.0, "Aaah")]
 
 
 def word(start, end, text):
@@ -187,8 +214,8 @@ def spoken(text, start, step=0.4, gaps=None):
 
 def test_words_are_ignored_unless_asked_for():
     w = [word(5.0, 5.5, " hi")]
-    out = s.clean([wseg(w, start=0, end=3, text="hi")])
-    assert out == [(0, 3, "hi")]
+    out = s.clean([wseg(w, start=0, end=1.5, text="hi there, you")])
+    assert out == [(0, 1.5, "hi there, you")]
 
 
 def test_end_comes_from_the_last_word():
@@ -207,7 +234,7 @@ def test_word_end_still_floored_and_capped():
 
 def test_segment_without_words_falls_back():
     out = s.clean([seg(0, 20, "plain")], words=True)
-    assert out == [(0, s.MAX_CUE_SECONDS, "plain")]
+    assert out == [(0, s._reading_limit("plain"), "plain")]
 
 
 def test_next_cue_still_trims_previous_word_timed_cue():
