@@ -80,4 +80,16 @@ def nearest_whisper(code):
     # Tagalog and Filipino are the same language under two names.
     if c == "fil":
         return "tl"
+    # Whisper has one Norwegian; Stash tags may say Bokmål.
+    if c == "nb":
+        return "no"
     return None
+
+
+def same_language(a, b) -> bool:
+    """Whether two codes are one language to Whisper: `jv` and the `jw` it
+    reports, `fil` and `tl`, `nb` and `no`, as well as plain aliases."""
+    if equivalent(a, b):
+        return True
+    wa = nearest_whisper(a)
+    return wa is not None and wa == nearest_whisper(b)

@@ -52,3 +52,25 @@ def test_translate_mode_respects_an_explicit_override():
 ])
 def test_fmt_hms(seconds, expected):
     assert status.fmt_hms(seconds) == expected
+
+
+class _Heard:
+    def __init__(self):
+        self.tasks = []
+
+    def transcribe(self, path, language, task="transcribe", model=None,
+                   on_progress=None):
+        self.tasks.append(task)
+        return [(1.0, 3.0, "hello")], None
+
+
+@pytest.mark.parametrize("tag,heard", [("jv", "jw"), ("fil", "tl"), ("nb", "no")])
+def test_the_language_just_heard_is_transcribed_not_translated(tmp_path, tag, heard):
+    # Without an LLM configured the wrong route would come back UNSUPPORTED.
+    from scriptorium.outcomes import WRITTEN
+    from scriptorium.worker import Worker
+    w = Worker(config.from_env({}), status.Store(), client=object())
+    w.models = _Heard()
+    got = w.produce(tmp_path / "clip.mp4", {"captions": []}, heard, tag, {}, 60.0)
+    assert got.action == WRITTEN
+    assert w.models.tasks == ["transcribe"]

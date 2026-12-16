@@ -74,3 +74,15 @@ def test_name_of():
     assert langs.name_of("pt") == "Portuguese"
     # Unknown codes come back unchanged so a prompt still reads sensibly.
     assert langs.name_of("qq") == "qq"
+
+
+@pytest.mark.parametrize("a,b", [
+    ("jv", "jw"), ("fil", "tl"), ("nb", "no"), ("en", "eng"), ("jw", "jv"),
+])
+def test_codes_whisper_treats_as_one_language_are_the_same(a, b):
+    assert langs.same_language(a, b)
+
+
+@pytest.mark.parametrize("a,b", [("en", "es"), ("no", "nn"), ("en", "00"), ("xx", "xx")])
+def test_different_languages_are_not(a, b):
+    assert not langs.same_language(a, b)

@@ -296,7 +296,9 @@ class Worker:
 
         # Whisper can only translate INTO English, and turbo cannot translate
         # at all, so anything else has to go through the LLM.
-        if lang == src:
+        # Whisper reports jw for the Javanese a tag calls jv; comparing the
+        # spellings would send the language it just heard to the LLM.
+        if langs.same_language(lang, src):
             route = "transcribe"
         elif lang == "en" and whisper_translates(cfg.model.name):
             route = "whisper-translate"
