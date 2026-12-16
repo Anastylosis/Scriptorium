@@ -194,7 +194,7 @@ class Worker:
         wanted = self.library.targets_for(scene)
         if not wanted:
             return outcomes.Scene()
-        self._require_writable(local, wanted)
+        self._require_writable(local, scene, wanted)
         try:
             result = self._work(local, scene, wanted, files, label)
         except outcomes.Blocked:
@@ -268,21 +268,58 @@ class Worker:
                 log.info("  removed %s: it described the video before it changed",
                          path.name)
 
-    def _require_writable(self, local, wanted):
+    def _require_writable(self, local, scene, wanted):
         """Stop before the transcription, not after it: a destination nobody
         can write to would otherwise fail every scene once its audio has been
-        fully transcribed. Skipped when every target is already on disk and
-        nothing would be written anyway."""
+        fully transcribed. Skipped when every target is already on disk or
+        covered, and nothing would be written anyway."""
         cfg = self.cfg
         if cfg.run.dry_run or os.access(local.parent, os.W_OK):
             return
-        if all(t != tags.AUTO and not any(
-                self._may_write(subtitles.dest_for(local, t, f))
-                for f in cfg.output.formats) for t in wanted):
+        if all(t != tags.AUTO and self._nothing_to_write(local, scene, t)
+               for t in wanted):
             return
-        raise outcomes.Blocked(
+        raise outcomes.Unwritable(
             f"{local.parent} is not writable by this container (check the "
             f"mount is not read-only and PUID/PGID can write to it)")
+
+    def _nothing_to_write(self, local, scene, lang):
+        formats = self.cfg.output.formats
+        if not any(self._may_write(subtitles.dest_for(local, lang, f))
+                   for f in formats):
+            return True
+        return self._covered_by(local, scene, lang) is not None
+
+    def _covered_by(self, local, scene, lang):
+        """The file of an equivalent spelling that already covers `lang`.
+
+        The library may already carry this language under another spelling of
+        the same code; writing ours as well would just add a duplicate
+        track. Our own destinations are excluded: `should_write` has already
+        ruled on those, and counting one of them as "covered" is how
+        regenerate=if-ours came to refuse to regenerate anything once the
+        caption was registered — in folder mode, where the caption list is
+        read off the disk we just wrote to, that would be always."""
+        if self.cfg.run.regenerate == "always":
+            return None
+        formats = self.cfg.output.formats
+        mine = {subtitles.dest_for(local, lang, f) for f in formats}
+        for f in formats:
+            covered = captions.existing_file(local, scene, lang, ext=f)
+            if covered is not None and covered not in mine:
+                return covered
+        return None
+
+    def _writable_elsewhere(self, scenes, scene):
+        """Whether another queued scene's directory is visible and writable
+        right now: evidence the fault is this directory, not the worker."""
+        for other in scenes:
+            if other is scene or not other.get("files"):
+                continue
+            local = self.library.to_local(other)
+            if _visible(local) and os.access(local.parent, os.W_OK):
+                return True
+        return False
 
     def _attempt(self, local, scene, src, target, cache, duration):
         # One target raising must not take the files earlier targets wrote
@@ -332,21 +369,11 @@ class Worker:
                 f"shares its subtitle name with {rival.name}")
         dest = subtitles.dest_for(local, lang, pending[0])
 
-        # The library may already carry this language under another spelling
-        # of the same code; writing ours as well would just add a duplicate
-        # track. Our own destinations are excluded: `should_write` has already
-        # ruled on those, and counting one of them as "covered" is how
-        # regenerate=if-ours came to refuse to regenerate anything once the
-        # caption was registered — in folder mode, where the caption list is
-        # read off the disk we just wrote to, that would be always.
-        if cfg.run.regenerate != "always":
-            mine = {subtitles.dest_for(local, lang, f) for f in formats}
-            for f in formats:
-                covered = captions.existing_file(local, scene, lang, ext=f)
-                if covered is not None and covered not in mine:
-                    log.info("  %s already covers %s, skipping", covered.name, lang)
-                    return outcomes.Target(lang, outcomes.SKIPPED,
-                                           f"covered by {covered.name}")
+        covered = self._covered_by(local, scene, lang)
+        if covered is not None:
+            log.info("  %s already covers %s, skipping", covered.name, lang)
+            return outcomes.Target(lang, outcomes.SKIPPED,
+                                   f"covered by {covered.name}")
 
         self.store.update(target=lang, position=0.0)
 
@@ -634,6 +661,14 @@ class Worker:
                 result = outcomes.failed("unhandled error")
                 try:
                     result = self.process_scene(scene)
+                except outcomes.Unwritable as e:
+                    if not self._writable_elsewhere(polled, scene):
+                        blind = str(e)
+                        log.error("%s; nothing tagged, trying again next poll",
+                                  blind)
+                        break
+                    log.error("  FAILED: %s", e)
+                    result = outcomes.failed(str(e))
                 except outcomes.Blocked as e:
                     if self._written:
                         pending_scans.add(self.library.parent_of(scene))

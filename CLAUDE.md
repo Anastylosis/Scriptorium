@@ -168,10 +168,14 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 - `UNSUPPORTED` and `ERROR` fail a scene, `TRANSIENT` retries it, the rest are
   ok: a request the worker can never honour must not look finished.
 - `outcomes.Blocked` is for faults in the worker, not the scene: a model that
-  will not load (`asr.ModelLoadError`) and a destination it cannot write to.
-  It stops the poll with nothing tagged, like the mount guard; `_attempt`
-  re-raises it. The writability check runs before transcription, and is
-  skipped when every target is already on disk.
+  will not load (`asr.ModelLoadError`) and a destination it cannot write to
+  (`outcomes.Unwritable`). It stops the poll with nothing tagged, like the
+  mount guard; `_attempt` re-raises it. The writability check runs before
+  transcription, and is skipped when every target is already on disk or
+  covered by an equivalent spelling (`_covered_by`, shared with `produce`).
+  `Unwritable` blocks only when no other queued scene's directory is writable
+  (`_writable_elsewhere`); otherwise that scene is failed and the queue goes
+  on, so one read-only folder cannot starve the rest.
 - A path that is not visible is tagged failed only while **another scene from
   the same poll is visible right now**; otherwise nothing is tagged and the
   poll stops (a wrong `PATH_TO` or dropped mount used to fail the whole queue).
@@ -258,7 +262,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-748 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+751 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

@@ -95,14 +95,20 @@ request tag is removed.
 
 ## Model will not load, or the media folder is not writable
 
-Neither says anything about a particular scene, so neither tags one. The
-status page shows an error (`could not load model ...`, or `... is not
-writable by this container`), nothing is tagged `subs:failed`, and the worker
-tries again on the next poll with every request still in place. For the
-model, check the network route to Hugging Face, free space under `/models`,
-and `DEVICE`. For the folder, check the mount is not read-only and that
-`PUID`/`PGID` may write to it; a scene whose subtitles already exist is not
-held up by this.
+A model that will not load says nothing about a particular scene, so it tags
+none. The status page shows an error (`could not load model ...`), nothing is
+tagged `subs:failed`, and the worker tries again on the next poll with every
+request still in place. Check the network route to Hugging Face, free space
+under `/models`, and `DEVICE`.
+
+A folder that is not writable (`... is not writable by this container`) is
+told apart by its neighbours. If no queued scene sits in a writable folder,
+the whole poll stops the same way, with nothing tagged. If others do, only the
+scenes in the read-only folder are tagged `subs:failed` and the rest carry on;
+once the mount is fixed, re-add the request tag. Check the mount is not
+read-only and that `PUID`/`PGID` may write to it. A scene whose subtitles
+already exist, or are covered by an equivalent spelling such as `.eng.srt`, is
+not held up by this.
 
 ## `WATCH_DIRS and STASH_URL are both set`
 

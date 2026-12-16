@@ -28,6 +28,12 @@ class Blocked(Exception):
     tags untouched, as it does for a dropped mount."""
 
 
+class Unwritable(Blocked):
+    """The scene's directory cannot be written to. Blocks the poll only when
+    no other queued scene's directory can be: one read-only folder must not
+    starve the rest."""
+
+
 class Target(NamedTuple):
     lang: str
     action: str

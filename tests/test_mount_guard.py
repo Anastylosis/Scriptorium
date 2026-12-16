@@ -1,5 +1,7 @@
 """A file this container cannot see is only failed when others are visible."""
 
+from pathlib import Path
+
 from scriptorium import config, outcomes, status, tags
 from scriptorium.worker import Worker
 
@@ -204,6 +206,55 @@ def test_an_unwritable_directory_is_fine_when_nothing_needs_writing(
     (tmp_path / "a.en.srt").write_text("1\n")
     monkeypatch.setattr(worker_mod.os, "access", lambda p, mode: False)
     client = Batch(scenes("a.mp4"))
+    w = worker(tmp_path, client)
+    w.models = Cues()
+    assert w.run() == 0
+    assert client.updates == [("1", ["d"])]
+
+
+def _read_only(monkeypatch, tmp_path, *names):
+    """os.access says these directories are read-only (the suite may run as
+    root, for whom a chmod proves nothing)."""
+    from scriptorium import worker as worker_mod
+    real = worker_mod.os.access
+    shut = {tmp_path / n for n in names}
+    monkeypatch.setattr(worker_mod.os, "access",
+                        lambda p, mode: False if Path(p) in shut else real(p, mode))
+
+
+def test_one_read_only_directory_does_not_starve_the_rest(tmp_path, monkeypatch):
+    for d in ("a", "b"):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "x.mp4").write_bytes(b"")
+    _read_only(monkeypatch, tmp_path, "a")
+    client = Batch(scenes("a/x.mp4", "b/x.mp4"))
+    w = worker(tmp_path, client)
+    w.models = Cues()
+    assert w.run() == 0
+    assert (tmp_path / "b" / "x.en.srt").exists()
+    assert client.updates == [("1", ["f"]), ("2", ["d"])]
+
+
+def test_every_directory_read_only_still_blocks(tmp_path, monkeypatch):
+    for d in ("a", "b"):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "x.mp4").write_bytes(b"")
+    _read_only(monkeypatch, tmp_path, "a", "b")
+    client = Batch(scenes("a/x.mp4", "b/x.mp4"))
+    w = worker(tmp_path, client)
+    w.models = Cues()
+    assert w.run() == 1
+    assert client.updates == [] and w.models.transcribed == 0
+
+
+def test_a_read_only_directory_already_covered_by_another_spelling(
+        tmp_path, monkeypatch):
+    (tmp_path / "a.mp4").write_bytes(b"")
+    (tmp_path / "a.eng.srt").write_text("1\n")
+    _read_only(monkeypatch, tmp_path, ".")
+    sc = scenes("a.mp4")
+    sc[0]["captions"] = [{"language_code": "eng", "caption_type": "srt"}]
+    client = Batch(sc)
     w = worker(tmp_path, client)
     w.models = Cues()
     assert w.run() == 0
