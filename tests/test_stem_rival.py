@@ -244,3 +244,48 @@ def test_a_sibling_in_a_format_outside_the_watch_default_still_holds_the_name(
     w.models = Cues()
     w.run()
     assert second.updates == [("1", ["f"])]
+
+
+class Said(Japanese):
+    def __init__(self, text):
+        self.text = text
+
+    def transcribe(self, path, language, task="transcribe", model=None,
+                   on_progress=None):
+        return [(1.0, 3.0, self.text)], None
+
+
+def test_a_held_file_a_sibling_has_since_rewritten_is_not_ours_to_overwrite(
+        tmp_path):
+    # Stash scenes carry no size or mtime, so the stat key never notices a
+    # change. a.mp4 (ja + en) is held after writing a.ja.srt; a.mkv, tagged
+    # meanwhile, rewrites it and is done. The retry must not take the file
+    # for its own and replace a.mkv's transcript.
+    (tmp_path / "a.mkv").write_bytes(b"")
+    (tmp_path / "a.mp4").write_bytes(b"")
+
+    class Repeat(Batch):
+        def find_tagged_scenes(self, ids):
+            return self.scenes
+
+    client = Repeat([_both("2", "a.mp4")])
+    w = _translating(tmp_path, client, "if-ours", down=True)
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    w.models = Said("from mp4")
+    w.run()
+    ja = tmp_path / "a.ja.srt"
+    assert "from mp4" in ja.read_text() and w._rewritten
+    cap = [{"language_code": "ja", "caption_type": "srt"}]
+    mkv = {"id": "1", "files": [{"path": "/data/a.mkv", "duration": 60.0}],
+           "tags": [{"id": "j"}], "captions": cap}
+    client.scenes = [mkv, _both("2", "a.mp4", cap)]
+    clock[0] += 10
+    w.models = Said("from mkv")
+    w.run()
+    assert "from mkv" in ja.read_text()
+    client.scenes = [_both("2", "a.mp4", cap)]
+    clock[0] += 4000
+    w.models = Said("from mp4 again")
+    w.run()
+    assert "from mkv" in ja.read_text()

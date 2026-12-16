@@ -1108,3 +1108,67 @@ def test_a_sidecar_that_will_not_go_is_named_in_the_warning(
     assert not es.exists() and side.exists()
     assert "could not remove outdated clip.es.srt" not in caplog.text
     assert "removed clip.es.srt but not its sidecar clip.es.srt.scriptorium.json" in caplog.text
+
+
+# -- a video replaced while its first attempt is held ---------------------
+
+def _replace(path, text, offset):
+    path.write_text(text)
+    os.utime(path, (time.time() + offset, time.time() + offset))
+
+
+def _tr(cues, src, dst, on_progress=None):
+    return [(s, e, f"{dst.upper()}:" + t) for s, e, t in cues]
+
+
+def test_a_new_video_replaced_while_held_is_transcribed_afresh(
+        tmp_path, monkeypatch):
+    # No ledger entry yet, so nothing listed the salvaged clip.es.srt as
+    # stale: the retry translated version one's transcript and ledgered it
+    # under version two's stat.
+    path = video(tmp_path / "clip.mkv", "v1")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en", RUN_ONCE="1")
+    w.models = Spoken("es", "uno")
+    w.ollama.translate = _down
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    w.run()
+    assert "uno" in (tmp_path / "clip.es.srt").read_text() and w._rewritten
+    _replace(path, "version two, longer", 100)
+    clock[0] += 4000
+    w.models = Spoken("es", "dos")
+    w.ollama.translate = _tr
+    w.run()
+    assert w.models.transcribed == 1
+    assert "dos" in (tmp_path / "clip.es.srt").read_text()
+    assert "EN:dos" in (tmp_path / "clip.en.srt").read_text()
+    entry = w.library.ledger.entries[str(path)]
+    assert entry["result"] == "ok" and entry["stale"] == []
+    assert sorted(entry["wrote"]) == [str(tmp_path / "clip.en.srt"),
+                                      str(tmp_path / "clip.es.srt")]
+    assert w.library.poll() == [] and not w._rewritten
+
+
+def test_a_new_language_file_replaced_while_held_is_transcribed_afresh(
+        tmp_path, monkeypatch):
+    # The ledger knew only clip.en.srt; the held attempt's clip.es.srt was
+    # in no entry, so version three's retry took it for current.
+    path = video(tmp_path / "clip.mkv", "v1")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en", RUN_ONCE="1")
+    w.models = Spoken("en", "one")
+    assert w.run() == 0
+    _replace(path, "version two, longer", 100)
+    w.models = Spoken("es", "dos")
+    w.ollama.translate = _down
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    w.run()
+    assert "dos" in (tmp_path / "clip.es.srt").read_text() and w._rewritten
+    _replace(path, "version three, longer still", 200)
+    clock[0] += 4000
+    w.models = Spoken("es", "tres")
+    w.ollama.translate = _tr
+    w.run()
+    assert w.models.transcribed == 1
+    assert "tres" in (tmp_path / "clip.es.srt").read_text()
+    assert "EN:tres" in (tmp_path / "clip.en.srt").read_text()
