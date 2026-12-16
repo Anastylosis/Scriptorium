@@ -39,7 +39,13 @@ from .stash import Client
 
 log = logging.getLogger(__name__)
 
-_VIDEO_SUFFIXES = frozenset("." + e for e in WatchCfg().extensions)
+# Stash's default video extensions and a few more, not WATCH_EXTENSIONS: a
+# sibling in any format the library scans owns its subtitle name too.
+_VIDEO_SUFFIXES = frozenset("." + e for e in (
+    set(WatchCfg().extensions)
+    | {"m4v", "mpg", "mpeg", "mp4", "mkv", "wmv", "avi", "mov", "flv", "f4v",
+       "rmvb", "rm", "asf", "ts", "m2ts", "mts", "webm", "divx", "3gp", "ogv",
+       "vob"}))
 
 
 def open_library(cfg, client=None, store=None):

@@ -228,3 +228,19 @@ def test_a_scenes_own_second_file_is_not_a_sibling(tmp_path, mode):
     w.models = Cues()
     w.run()
     assert client.updates == [("1", ["d"])]
+
+
+@pytest.mark.parametrize("ext", ["f4v", "rmvb", "asf", "m2ts"])
+def test_a_sibling_in_a_format_outside_the_watch_default_still_holds_the_name(
+        tmp_path, ext):
+    (tmp_path / "a.mkv").write_bytes(b"")
+    (tmp_path / f"a.{ext}").write_bytes(b"")
+    first = Batch(scenes("a.mkv"))
+    w = _regenerating(tmp_path, first, "if-ours")
+    w.models = Cues()
+    w.run()
+    second = Batch(scenes("a.mkv"))
+    w = _regenerating(tmp_path, second, "if-ours")
+    w.models = Cues()
+    w.run()
+    assert second.updates == [("1", ["f"])]
