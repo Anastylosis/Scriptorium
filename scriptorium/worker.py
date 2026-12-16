@@ -245,7 +245,7 @@ class Worker:
         produced = tuple(self._attempt(local, scene, src, t, cache, duration)
                          for t in wanted)
         result = outcomes.Scene(targets=produced,
-                                wrote=tuple(sorted(self._written)))
+                                wrote=tuple(sorted(self._written)), src=src)
         if result.ok:
             self._drop_unreplaced_stale()
         log.info("  %s", result.summary())

@@ -409,6 +409,8 @@ class FolderLibrary:
         # The stat taken when the job was queued, not a fresh one: a file
         # that changed while we were transcribing it has not been done.
         wrote = [str(p) for p in result.wrote if Path(p).exists()]
+        wrote += [p for p in self._ours_on_disk(path, scene, result)
+                  if p not in wrote]
         # Old subtitles the redo did not get to replace stay on the entry, or
         # a later retry would find them "existing" and call the file done.
         stale = [str(p) for p in scene.get("stale") or ()
@@ -424,6 +426,32 @@ class FolderLibrary:
         self.ledger.record(path, scene["size"], scene["mtime"],
                            self.targets_for(scene), result.ok,
                            wrote + stale, stale)
+
+    def _ours_on_disk(self, path, scene, result):
+        """Our subtitles for a requested language that this attempt did not
+        write: an earlier attempt that never reached finish() (held for a
+        retry, or cut short by a mount drop) left them, and the retry skipped
+        them as existing. Untracked, a changed video would never replace them.
+
+        Never one another video's entry claims, or one a same-stem sibling
+        could own."""
+        wanted = {t.lang for t in result.targets}
+        wanted.update(t for t in self.targets_for(scene) if t != AUTO)
+        if result.src:
+            wanted.add(result.src)
+        # A stale file is the old video's: it stays stale until rewritten.
+        claimed = {str(p) for p in scene.get("stale") or ()}
+        claimed |= {p for k, e in self.ledger.entries.items() if k != str(path)
+                   for p in (e.get("wrote") or []) + (e.get("stale") or [])}
+        found = []
+        for lang in sorted(wanted):
+            for fmt in self.cfg.output.formats:
+                dest = subtitles.dest_for(path, lang, fmt)
+                if (dest.exists() and str(dest) not in claimed
+                        and subtitles.looks_generated(dest)
+                        and subtitles.stem_rival(path, self.rivals(path)) is None):
+                    found.append(str(dest))
+        return found
 
     def flush(self, pending):
         # Nothing to tell: the player reads the folder we just wrote into.

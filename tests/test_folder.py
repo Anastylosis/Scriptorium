@@ -883,3 +883,79 @@ def test_a_read_only_directory_is_not_ledgered_failed(tmp_path, monkeypatch):
     assert [os.path.basename(s["id"]) for s in w.library.poll()] == ["x.mkv"]
     assert w.run() == 0
     assert (tmp_path / "a" / "x.en.srt").exists()
+
+
+# -- files an attempt left before finish() ran ----------------------------
+
+def _down(cues, src, dst, on_progress=None):
+    import urllib.error
+    raise urllib.error.URLError("connection refused")
+
+
+def test_a_retried_scene_still_tracks_what_its_first_attempt_wrote(
+        tmp_path, monkeypatch):
+    # Attempt 1 wrote clip.en.srt and was held for a retry without finish();
+    # the retry skipped it as existing, so the entry never learned it was ours
+    # and a changed video was "redone" from that old English.
+    path = video(tmp_path / "clip.mkv")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en,de", RUN_ONCE="1")
+    w.models = Spoken("en", "old words")
+    w.ollama.translate = _down
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    w.run()
+    en, de = tmp_path / "clip.en.srt", tmp_path / "clip.de.srt"
+    assert en.exists() and not de.exists()
+    assert str(path) not in w.library.ledger.entries
+    clock[0] += 4000
+    w.ollama.translate = lambda cues, src, dst, on_progress=None: [
+        (s, e, "DE:" + t) for s, e, t in cues]
+    w.run()
+    assert sorted(w.library.ledger.entries[str(path)]["wrote"]) == [
+        str(de), str(en)]
+    _change(path)
+    w.models = Spoken("en", "new words")
+    w.run()
+    assert w.models.transcribed == 1
+    assert "new words" in en.read_text() and "old words" not in en.read_text()
+    assert "DE:new words" in de.read_text()
+
+
+def test_a_lost_ledger_does_not_lose_track_of_our_subtitles(
+        tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="es,en", RUN_ONCE="1")
+    w.models = Spoken("es", "viejo")
+    w.run()
+    w.library.ledger.path.unlink()
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="es,en", RUN_ONCE="1")
+    w.models = Spoken("es", "viejo")
+    w.run()
+    assert sorted(w.library.ledger.entries[str(path)]["wrote"]) == [
+        str(tmp_path / "clip.en.srt"), str(tmp_path / "clip.es.srt")]
+
+
+def test_a_hand_made_subtitle_is_never_claimed_by_the_ledger(
+        tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    (tmp_path / "clip.en.srt").write_text("1\n00:00:01,000 --> 00:00:03,000\nmine\n\n")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en", RUN_ONCE="1")
+    w.run()
+    assert w.library.ledger.entries[str(path)]["wrote"] == []
+
+
+def test_a_salvaged_transcript_of_a_held_scene_is_tracked(tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="de", RUN_ONCE="1")
+    w.models = Spoken("en", "old words")
+    w.ollama.translate = _down
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    w.run()
+    en = tmp_path / "clip.en.srt"
+    assert en.exists() and str(path) not in w.library.ledger.entries
+    clock[0] += 4000
+    w.ollama.translate = lambda cues, src, dst, on_progress=None: cues
+    w.run()
+    assert sorted(w.library.ledger.entries[str(path)]["wrote"]) == [
+        str(tmp_path / "clip.de.srt"), str(en)]

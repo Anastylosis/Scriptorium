@@ -86,6 +86,11 @@ tuple; there is no Cue class.
   (a failed redo), and is deleted when the scene succeeds without producing it
   (the language is gone). Rerunning an unchanged video keeps the files the
   earlier entry wrote, so a wider request never loses track of them.
+- `finish()` also claims our subtitles already on disk for a requested
+  language (and the heard one): an attempt that never reached `finish()` (held
+  for a retry, vanished mid-work) wrote them, and the retry skips them as
+  existing. Not those another entry claims, a same-stem sibling could own, or
+  that are still `stale`.
 - `outcomes.Scene.wrote` exists because the ledger cannot rebuild what landed
   from the targets: the salvaged transcript is written under a language nobody
   asked for, by a target that then failed.
@@ -274,7 +279,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-784 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+788 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

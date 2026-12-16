@@ -56,6 +56,9 @@ class Scene(NamedTuple):
     invisible: bool = False
     # Failed because its directory is read-only, which a mount fix undoes.
     unwritable: bool = False
+    # The language heard, so a library can find the source transcript that an
+    # earlier attempt salvaged under a language nobody asked for.
+    src: str = ""
 
     @property
     def ok(self) -> bool:
