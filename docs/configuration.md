@@ -2,8 +2,10 @@
 
 Everything is an environment variable, and every one has a default, so an
 empty environment is a working setup. A variable set to the empty string is
-treated as unset. Booleans accept `1`, `true`, `yes` or `on`; anything else is
-off.
+treated as unset. Booleans accept `1`, `true`, `yes`, `on`, `y` or the matching
+falsy words `0`, `false`, `no`, `off`, `n` (any case). Any other value stops the
+container at startup with an error naming the variable, rather than being read
+as off.
 
 Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 

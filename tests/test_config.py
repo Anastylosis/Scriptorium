@@ -132,6 +132,20 @@ def test_a_non_numeric_int_is_a_clear_error():
 
 
 @pytest.mark.parametrize("raw,want", [
+    ("y", True), ("N", False), ("On", True), ("OFF", False), (" yes ", True),
+])
+def test_booleans_accept_the_common_spellings_in_any_case(raw, want):
+    assert config.from_env({"DRY_RUN": raw}).run.dry_run is want
+
+
+@pytest.mark.parametrize("raw", ["yse", "dryrun", "2", "enable", "ture"])
+def test_an_unrecognised_boolean_is_refused_not_read_as_off(raw):
+    # DRY_RUN=y used to be a live run: a typo must not change what the worker does.
+    with pytest.raises(config.ConfigError, match="DRY_RUN.*true/1/yes/on"):
+        config.from_env({"DRY_RUN": raw})
+
+
+@pytest.mark.parametrize("raw,want", [
     ("0", "false"), ("no", "false"), ("OFF", "false"), ("false", "false"),
     ("1", "true"), ("yes", "true"), ("On", "true"), ("true", "true"),
     ("AUTO", "auto"),

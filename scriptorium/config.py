@@ -32,18 +32,29 @@ def _int(env, name, default):
         raise ConfigError(f"{name} must be a whole number, got {raw!r}") from None
 
 
+_TRUE = ("1", "true", "yes", "on", "y")
+_FALSE = ("0", "false", "no", "off", "n")
+
+
 def _bool(env, name, default):
+    # An unknown word is refused: read as off, DRY_RUN=ye would start a live run.
     raw = _get(env, name, None)
     if raw is None:
         return default
-    return raw.lower() in ("1", "true", "yes", "on")
+    word = raw.lower()
+    if word in _TRUE:
+        return True
+    if word in _FALSE:
+        return False
+    raise ConfigError(
+        f"{name} must be true/1/yes/on/y or false/0/no/off/n, got {raw!r}")
 
 
 def _discovery(env):
     raw = _get(env, "TAG_DISCOVERY", "auto").lower()
-    if raw in ("1", "true", "yes", "on"):
+    if raw in _TRUE:
         return "true"
-    if raw in ("0", "false", "no", "off"):
+    if raw in _FALSE:
         return "false"
     if raw == "auto":
         return raw
