@@ -89,6 +89,10 @@ class Control:
         return woke
 
 
+def _stat_key(scene):
+    return (scene.get("size"), scene.get("mtime"))
+
+
 class Worker:
     def __init__(self, cfg, store, control=None, client=None, library=None,
                  history=None):
@@ -107,9 +111,10 @@ class Worker:
         self._llm_ready = True
         # scene id -> (retries so far, monotonic time it is next due)
         self._retries = {}
-        # scene id -> the subtitles a held attempt already wrote, so the retry
-        # reads stale ones as current instead of transcribing again, and does
-        # not take its own files for a sibling's.
+        # scene id -> (video stat, the subtitles a held attempt already
+        # wrote), so the retry reads stale ones as current instead of
+        # transcribing again, and does not take its own files for a sibling's.
+        # The stat drops them if the video changed again meanwhile.
         self._rewritten = {}
         self._carried = set()
         # Scenes a dry run has already looked at: nothing is written, so the
@@ -178,8 +183,13 @@ class Worker:
 
     def process_scene(self, scene):
         self._written = set()
-        self._carried = {p for p in self._rewritten.get(scene["id"], ())
-                         if p.exists()}
+        held_key, held = self._rewritten.get(scene["id"], (None, ()))
+        # Written for the video as it was queued: replaced again since, they
+        # are the old content's like any other stale file.
+        if held_key != _stat_key(scene):
+            self._rewritten.pop(scene["id"], None)
+            held = ()
+        self._carried = {p for p in held if p.exists()}
         self._stale = set(scene.get("stale") or ()) - self._carried
         files = scene.get("files") or []
         if not files:
@@ -761,7 +771,7 @@ class Worker:
                 if result.retry and self._retry_later(scene):
                     done = self._written | self._carried
                     if done:
-                        self._rewritten[scene["id"]] = done
+                        self._rewritten[scene["id"]] = (_stat_key(scene), done)
                 else:
                     self._retries.pop(scene["id"], None)
                     self._rewritten.pop(scene["id"], None)

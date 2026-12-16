@@ -1018,6 +1018,35 @@ def test_a_held_retry_does_not_transcribe_the_changed_video_again(
     assert w._rewritten == {}
 
 
+def test_a_video_replaced_again_while_held_is_transcribed_afresh(
+        tmp_path, monkeypatch):
+    # The held attempt rewrote clip.es.srt from version two; version three
+    # arriving during the backoff made that transcript stale again, yet the
+    # retry read it as current and translated it.
+    path = video(tmp_path / "clip.mkv")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en", RUN_ONCE="1")
+    w.models = Spoken("es", "uno")
+    w.run()
+    path.write_text("version two, longer")
+    os.utime(path, (time.time() + 100, time.time() + 100))
+    w.models = Spoken("es", "dos")
+    w.ollama.translate = _down
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    w.run()
+    assert "dos" in (tmp_path / "clip.es.srt").read_text()
+    path.write_text("version three, longer still")
+    os.utime(path, (time.time() + 200, time.time() + 200))
+    clock[0] += 4000
+    w.models = Spoken("es", "tres")
+    w.ollama.translate = lambda cues, src, dst, on_progress=None: [
+        (s, e, "EN:" + t) for s, e, t in cues]
+    w.run()
+    assert w.models.transcribed == 1
+    assert "EN:tres" in (tmp_path / "clip.en.srt").read_text()
+    assert w.library.poll() == []
+
+
 def test_a_deleted_stale_subtitle_takes_its_sidecar_with_it(tmp_path, monkeypatch):
     path = video(tmp_path / "clip.mkv")
     w = folder_worker(tmp_path, monkeypatch, ANNOTATE_SIDECAR="1")

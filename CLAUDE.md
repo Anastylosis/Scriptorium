@@ -207,7 +207,8 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   retried scene skips `finish()` but still queues its rescan; the backoff is in
   memory, bounded by `RETRY_TRANSIENT`. So are the subtitles a held
   attempt already wrote (`_rewritten`), or the retry would call the stale ones
-  stale and transcribe again, and its own files a sibling's.
+  stale and transcribe again, and its own files a sibling's. Keyed by the queue-time stat: a video
+  replaced again during the backoff makes them stale again.
 - The rescan flush is keyed on **how many scenes a directory has left**
   (`remaining`), with a `SCAN_INTERVAL` backstop, not on the path changing:
   path sort is an optimisation the fallback drops, and on an id-sorted queue
@@ -290,7 +291,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-802 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+803 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 
