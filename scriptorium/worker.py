@@ -9,7 +9,7 @@ import time
 from collections import Counter
 
 from . import __version__, captions, langs, outcomes, subtitles, tags
-from .asr import Models, whisper_translates
+from .asr import ModelLoadError, Models, whisper_translates
 from .audio import probe_duration
 from .history import History
 from .library import open_library
@@ -398,9 +398,15 @@ class Worker:
                                              on_progress=self._progress)
         elif route == "whisper-translate-alt":
             self.store.update(stage=f"translating {src} → en ({cfg.model.translate_model})")
-            cues, _ = self.models.transcribe(local, src, "translate",
-                                             model=cfg.model.translate_model,
-                                             on_progress=self._progress)
+            try:
+                cues, _ = self.models.transcribe(
+                    local, src, "translate", model=cfg.model.translate_model,
+                    on_progress=self._progress)
+            except ModelLoadError as e:
+                # Only this target needs the second model; blocking would redo
+                # the earlier targets and starve the queue on every poll.
+                log.error("  %s FAILED: %s", lang, e)
+                return outcomes.Target(lang, outcomes.ERROR, str(e))
         else:
             cues, salvage_new, why = self._via_llm(local, scene, src, lang,
                                                    cache, duration)

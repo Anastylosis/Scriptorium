@@ -43,9 +43,9 @@ def scenes(*names):
             for i, n in enumerate(names, 1)]
 
 
-def worker(tmp_path, client):
+def worker(tmp_path, client, **env):
     w = Worker(config.from_env({"RUN_ONCE": "1", "PATH_FROM": "/data",
-                                "PATH_TO": str(tmp_path)}),
+                                "PATH_TO": str(tmp_path), **env}),
                status.Store(), client=client)
     w.library.done_id, w.library.failed_id = "d", "f"
     w.library.plan = tags.Plan(requests={"t": tags.RequestTag("t", "subs:en", "en")},
@@ -259,3 +259,36 @@ def test_a_read_only_directory_already_covered_by_another_spelling(
     w.models = Cues()
     assert w.run() == 0
     assert client.updates == [("1", ["d"])]
+
+
+def test_an_unloadable_translate_model_fails_only_that_target(tmp_path):
+    from scriptorium import asr
+    for n in ("a.mp4", "b.mp4"):
+        (tmp_path / n).write_bytes(b"")
+    sc = scenes("a.mp4", "b.mp4")
+    for s in sc:
+        s["tags"] = [{"id": "j"}, {"id": "e"}]
+    client = Batch(sc)
+    w = worker(tmp_path, client, REGENERATE="if-ours",
+               TRANSLATE_MODEL="large-v3")
+    w.library.plan = tags.Plan(
+        requests={"j": tags.RequestTag("j", "subs:ja", "ja"),
+                  "e": tags.RequestTag("e", "subs:en", "en")},
+        done_id="d", failed_id="f")
+
+    class Models(Cues):
+        def detect_language(self, path, duration):
+            return "ja", 1.0
+
+        def transcribe(self, path, language, task="transcribe", model=None,
+                       on_progress=None):
+            if model:
+                raise asr.ModelLoadError("could not load model large-v3")
+            return super().transcribe(path, language, task, model, on_progress)
+
+    w.models = Models()
+    assert w.run() == 0
+    assert w.models.transcribed == 2           # each video once, not redone
+    assert (tmp_path / "b.ja.srt").exists()    # the queue was not stopped
+    assert all("f" in u[1] and "d" not in u[1] for u in client.updates)
+    assert len(client.updates) == 2
