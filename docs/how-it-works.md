@@ -103,7 +103,8 @@ audio, and a 3 GB download rather than 1.6 GB.
 
 **There is no GPU path today.** The published image carries CPU wheels and no
 cuDNN, so `DEVICE=cuda` has nothing to load — and because the model is loaded
-lazily, the failure arrives at the first scene rather than at startup. The
+lazily, the failure arrives at the first scene rather than at startup, as a
+poll-level error that tags nothing. The
 worker warns about it on the way up. CPU is the supported configuration and
 the numbers above are what it gives you.
 

@@ -3,6 +3,7 @@ the outcome. Which library it is — Stash, Cove, or a watched folder — is `li
 business, not this module's."""
 
 import logging
+import os
 import threading
 import time
 from collections import Counter
@@ -174,6 +175,7 @@ class Worker:
         wanted = self.library.targets_for(scene)
         if not wanted:
             return outcomes.Scene()
+        self._require_writable(local, wanted)
 
         duration = files[0].get("duration") or probe_duration(local)
         self.store.update(status="working", scene=label, scene_id=scene["id"],
@@ -211,6 +213,23 @@ class Worker:
         log.info("  %s", result.summary())
         return result
 
+    def _require_writable(self, local, wanted):
+        """Stop before the transcription, not after it: a destination nobody
+        can write to would otherwise fail every scene once its audio has been
+        fully transcribed. Skipped when every target is already on disk and
+        nothing would be written anyway."""
+        cfg = self.cfg
+        if cfg.run.dry_run or os.access(local.parent, os.W_OK):
+            return
+        if all(t != tags.AUTO and not any(
+                subtitles.should_write(subtitles.dest_for(local, t, f),
+                                       cfg.run.regenerate)
+                for f in cfg.output.formats) for t in wanted):
+            return
+        raise outcomes.Blocked(
+            f"{local.parent} is not writable by this container (check the "
+            f"mount is not read-only and PUID/PGID can write to it)")
+
     def _attempt(self, local, scene, src, target, cache, duration):
         # One target raising must not take the files earlier targets wrote
         # out of the result: they still need registering, and the ledger
@@ -218,6 +237,8 @@ class Worker:
         before = len(self._written)
         try:
             return self.produce(local, scene, src, target, cache, duration)
+        except outcomes.Blocked:
+            raise
         except Exception as e:
             lang = src if target == tags.AUTO else target
             log.error("  %s FAILED: %s: %s", lang, type(e).__name__, e)
@@ -534,6 +555,12 @@ class Worker:
                 result = outcomes.failed("unhandled error")
                 try:
                     result = self.process_scene(scene)
+                except outcomes.Blocked as e:
+                    if self._written:
+                        pending_scans.add(self.library.parent_of(scene))
+                    blind = str(e)
+                    log.error("%s; nothing tagged, trying again next poll", blind)
+                    break
                 except Exception as e:
                     log.error("  FAILED: %s: %s", type(e).__name__, e)
                     result = outcomes.failed(f"{type(e).__name__}: {e}")

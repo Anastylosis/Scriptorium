@@ -4,6 +4,7 @@ import logging
 import re
 
 from . import audio
+from .outcomes import Blocked
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +38,11 @@ JUNK_PATTERNS = [
         r"^\s*subtítulos\s+(por|realizados)", r"^\s*¡?\s*gracias\s+por\s+ver",
     ]
 ]
+
+
+class ModelLoadError(Blocked):
+    """The model cannot be loaded (no network for the download, a full
+    /models, DEVICE=cuda without a GPU). Every scene would fail the same way."""
 
 
 def whisper_translates(name: str) -> bool:
@@ -159,13 +165,20 @@ class Models:
         if name not in self._cache:
             # Imported here so the module graph stays stdlib-only until a
             # transcription actually starts.
-            from faster_whisper import WhisperModel
             log.info("loading model %s (%s, %s threads)",
                      name, self.cfg.compute_type, self.cfg.threads)
-            self._cache[name] = WhisperModel(
-                name, device=self.cfg.device, compute_type=self.cfg.compute_type,
-                cpu_threads=self.cfg.threads, download_root=self.cfg.directory,
-            )
+            try:
+                from faster_whisper import WhisperModel
+                self._cache[name] = WhisperModel(
+                    name, device=self.cfg.device,
+                    compute_type=self.cfg.compute_type,
+                    cpu_threads=self.cfg.threads,
+                    download_root=self.cfg.directory,
+                )
+            except Exception as e:
+                raise ModelLoadError(
+                    f"could not load model {name}: {type(e).__name__}: {e}"
+                ) from e
         return self._cache[name]
 
     def _stream(self, path):

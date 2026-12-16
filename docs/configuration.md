@@ -33,7 +33,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 | `THREADS` | `6` | Physical performance cores — see [Performance](how-it-works.md#performance-and-thread-count) |
 | `BEAM_SIZE` | `5` | Lower to `1` for ~2× speed at some accuracy cost |
 | `COMPUTE_TYPE` | `int8` | CTranslate2 compute type |
-| `DEVICE` | `cpu` | The published image is CPU-only; anything else is warned about at startup and fails at the first scene |
+| `DEVICE` | `cpu` | The published image is CPU-only; anything else is warned about at startup and the model fails to load at the first scene (the poll stops with an error; nothing is tagged failed) |
 | `WORD_TIMESTAMPS` | `false` | Time cues from word timestamps and split over-long ones; slower — see [Cue timing](how-it-works.md#word-timestamps) |
 | `TRANSLATE_MODEL` | unset | Second Whisper model for speech→English, e.g. `large-v3` — see [Turbo cannot translate](translation.md#turbo-cannot-translate) |
 | `AUDIO_STREAM` | `0` | Which audio stream of a multi-audio file is transcribed: a 0-based number, or a language code (`ja`, `jpn`) for the first stream tagged with it. Missing streams fall back to `0` — see [Choosing an audio stream](how-it-works.md#choosing-an-audio-stream) |

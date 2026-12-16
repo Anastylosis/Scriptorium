@@ -146,3 +146,65 @@ def test_a_stat_error_on_the_evidence_scene_does_not_escape(tmp_path, monkeypatc
     _stat_fails(monkeypatch, tmp_path, errno.ESTALE)
     assert w.run() == 1
     assert client.updates == []
+
+
+class Cues:
+    transcribed = 0
+
+    def detect_language(self, path, duration):
+        return "en", 1.0
+
+    def transcribe(self, path, language, task="transcribe", model=None,
+                   on_progress=None):
+        self.transcribed += 1
+        return [(1.0, 3.0, "hi")], None
+
+
+def test_a_model_that_will_not_load_tags_nothing(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    class Broken:
+        def __init__(self, *a, **k):
+            raise OSError("huggingface.co unreachable")
+
+    from scriptorium import asr
+    monkeypatch.setitem(sys.modules, "faster_whisper",
+                        types.SimpleNamespace(WhisperModel=Broken))
+    monkeypatch.setattr(asr.audio, "resolve_stream", lambda p, s: None)
+    monkeypatch.setattr(asr.audio, "language_sample", lambda *a, **k: [])
+    for n in ("a.mp4", "b.mp4"):
+        (tmp_path / n).write_bytes(b"")
+    client = Batch(scenes("a.mp4", "b.mp4"))
+    w = worker(tmp_path, client)     # the real Models
+    assert w.run() == 1
+    assert client.updates == []
+    snap = w.store.snapshot()
+    assert snap["status"] == "error" and "could not load model" in snap["stage"]
+
+
+def test_an_unwritable_directory_stops_before_transcribing(tmp_path, monkeypatch):
+    from scriptorium import worker as worker_mod
+    for n in ("a.mp4", "b.mp4"):
+        (tmp_path / n).write_bytes(b"")
+    monkeypatch.setattr(worker_mod.os, "access", lambda p, mode: False)
+    client = Batch(scenes("a.mp4", "b.mp4"))
+    w = worker(tmp_path, client)
+    w.models = Cues()
+    assert w.run() == 1
+    assert client.updates == []
+    assert w.models.transcribed == 0
+    assert "not writable" in w.store.snapshot()["stage"]
+
+
+def test_an_unwritable_directory_is_fine_when_nothing_needs_writing(
+        tmp_path, monkeypatch):
+    from scriptorium import worker as worker_mod
+    (tmp_path / "a.mp4").write_bytes(b"")
+    (tmp_path / "a.en.srt").write_text("1\n")
+    monkeypatch.setattr(worker_mod.os, "access", lambda p, mode: False)
+    client = Batch(scenes("a.mp4"))
+    w = worker(tmp_path, client)
+    w.models = Cues()
+    assert w.run() == 0
+    assert client.updates == [("1", ["d"])]

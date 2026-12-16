@@ -193,6 +193,12 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
   the same poll is visible right now**. Without that evidence nothing is
   tagged and the poll stops: a wrong `PATH_TO` or a dropped mount used to
   turn the whole queue into `subs:failed`.
+- A model that will not load (`asr.ModelLoadError`) and a destination
+  directory the worker cannot write to are `outcomes.Blocked`: they stop the
+  poll like the mount guard instead of tagging each scene failed, since
+  neither is about the scene. `_attempt` re-raises them rather than turning
+  them into a per-target error. The writability check is skipped when every
+  target is already on disk.
 - `translate.is_transient` is the one place that decides a failure is worth
   retrying, and it is only asked about the LLM call. A retried scene skips
   `finish()` but still queues its rescan; the backoff lives in memory.
@@ -205,7 +211,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 
 ## Testing
 
-658 tests, ~7s, no network or model downloads. Audio tests synthesise real
+661 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing

@@ -22,6 +22,12 @@ TRANSIENT = "transient"      # failed because a service was unreachable
 FAILURES = frozenset({UNSUPPORTED, ERROR})
 
 
+class Blocked(Exception):
+    """Nothing is wrong with this scene: the worker cannot work at all (model
+    will not load, destination not writable). The poll stops with the request
+    tags untouched, as it does for a dropped mount."""
+
+
 class Target(NamedTuple):
     lang: str
     action: str

@@ -82,6 +82,17 @@ The flip side: a missing file that is the only scene in the queue gives no
 evidence either way, so the error stays until the file is back or its
 request tag is removed.
 
+## Model will not load, or the media folder is not writable
+
+Neither says anything about a particular scene, so neither tags one. The
+status page shows an error (`could not load model ...`, or `... is not
+writable by this container`), nothing is tagged `subs:failed`, and the worker
+tries again on the next poll with every request still in place. For the
+model, check the network route to Hugging Face, free space under `/models`,
+and `DEVICE`. For the folder, check the mount is not read-only and that
+`PUID`/`PGID` may write to it; a scene whose subtitles already exist is not
+held up by this.
+
 ## `WATCH_DIRS and STASH_URL are both set`
 
 One container reads one library. Unset `STASH_URL` for folder mode, or unset
