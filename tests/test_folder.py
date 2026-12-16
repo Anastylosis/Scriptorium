@@ -607,6 +607,79 @@ def test_a_changed_video_keeps_a_hand_made_subtitle(tmp_path, monkeypatch):
     assert srt.read_text().endswith("mine\n\n")
 
 
+class Spoken(Models):
+    """Whisper hearing one language and saying one thing."""
+
+    def __init__(self, src, text):
+        self.src, self.text, self.transcribed = src, text, 0
+
+    def detect_language(self, path, duration):
+        return self.src, 1.0
+
+    def transcribe(self, path, language, task="transcribe", model=None,
+                   on_progress=None):
+        self.transcribed += 1
+        return [(1.0, 3.0, self.text)], None
+
+
+def _llm_worker(tmp_path, monkeypatch, **env):
+    w = folder_worker(tmp_path, monkeypatch, OLLAMA_URL="http://llm", **env)
+    w._llm_ready = True
+    w.ollama.translate = lambda cues, src, dst, on_progress=None: [
+        (s, e, "EN:" + t) for s, e, t in cues]
+    return w
+
+
+def _change(path):
+    path.write_text("a re-encoded video")
+    os.utime(path, (time.time() + 100, time.time() + 100))
+
+
+def test_a_changed_video_is_not_translated_from_its_stale_transcript(
+        tmp_path, monkeypatch):
+    # The old clip.es.srt is the old video's transcript: reading it back as
+    # the source "redid" the translation from content that is gone.
+    path = video(tmp_path / "clip.mkv")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Spoken("es", "viejo")
+    _run_once(w)
+    en, es = tmp_path / "clip.en.srt", tmp_path / "clip.es.srt"
+    assert "EN:viejo" in en.read_text()
+    _change(path)
+    w.models = Spoken("es", "nuevo")
+    _run_once(w)
+    assert w.models.transcribed == 1
+    assert "EN:nuevo" in en.read_text()
+    assert "nuevo" in es.read_text() and "viejo" not in es.read_text()
+
+
+def test_a_stale_transcript_is_not_republished_as_a_source_target(
+        tmp_path, monkeypatch):
+    # With es also asked for, the stale cues landed in the cache and
+    # clip.es.srt was rewritten with the old text under a new date.
+    path = video(tmp_path / "clip.mkv")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en,es")
+    w.models = Spoken("es", "viejo")
+    _run_once(w)
+    _change(path)
+    w.models = Spoken("es", "nuevo")
+    _run_once(w)
+    es = (tmp_path / "clip.es.srt").read_text()
+    assert "nuevo" in es and "viejo" not in es
+
+
+def test_a_hand_made_transcript_is_still_a_translation_source(
+        tmp_path, monkeypatch):
+    video(tmp_path / "clip.mkv")
+    es = tmp_path / "clip.es.srt"
+    es.write_text("1\n00:00:01,000 --> 00:00:03,000\nmio\n\n")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Spoken("es", "nuevo")
+    _run_once(w)
+    assert w.models.transcribed == 0
+    assert "EN:mio" in (tmp_path / "clip.en.srt").read_text()
+
+
 # -- two videos sharing a stem --------------------------------------------
 
 def _results(w):

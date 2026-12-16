@@ -161,10 +161,13 @@ class Worker:
     def _progress(self, position):
         self.store.update(position=position)
 
-    def _may_write(self, dest):
+    def _is_stale_ours(self, dest):
         # A changed video makes its old subtitle wrong, not merely old; only
         # the ones that carry our marker are ours to replace.
-        if dest in self._stale and subtitles.looks_generated(dest):
+        return dest in self._stale and subtitles.looks_generated(dest)
+
+    def _may_write(self, dest):
+        if self._is_stale_ours(dest):
             return True
         return subtitles.should_write(dest, self.cfg.run.regenerate)
 
@@ -443,6 +446,10 @@ class Worker:
                 if (self.cfg.run.regenerate == "if-ours"
                         and subtitles.looks_generated(path)):
                     continue
+                # A changed video's old transcript describes content that is
+                # gone, whatever REGENERATE says.
+                if self._is_stale_ours(path):
+                    continue
                 existing = subtitles.load(path)
                 if existing:
                     log.info("  translating from %s (%d cues), no new transcription",
@@ -459,8 +466,10 @@ class Worker:
         # otherwise minutes of CPU work go in the bin.
         salvage_new = False
         if (cues and not cfg.run.dry_run
-                and not any(captions.existing_file(local, scene, src, ext=f)
-                            for f in cfg.output.formats)):
+                and not any(
+                    (kept := captions.existing_file(local, scene, src, ext=f))
+                    and not self._is_stale_ours(kept)
+                    for f in cfg.output.formats)):
             wrote = self.write(cues, local, src, src, duration)
             salvage_new = any(not captions.registered(scene, src, ext=f)
                               for f in wrote)

@@ -234,8 +234,9 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   is redone per line.
 - The spoken language is compared with `langs.same_language`: Whisper says `jw`
   where a tag says `jv`, and comparing spellings sends it to the LLM.
-- `_source_cues` under `REGENERATE=if-ours` skips our own transcript as a
-  translation source (it would republish old text under a new date).
+- `_source_cues` skips our own transcript as a translation source under
+  `REGENERATE=if-ours`, and a `stale` one always (it would republish old text
+  under a new date); the salvage write replaces a stale source file.
   `_may_write` replaces a `stale` destination only if it carries our marker.
   `subtitles.write_text` is atomic and removes its `.part` file if interrupted.
 - `start_http()` runs before tag setup and the model pull: the page is up
@@ -253,7 +254,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-739 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+742 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 
