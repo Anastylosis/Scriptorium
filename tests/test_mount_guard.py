@@ -112,3 +112,37 @@ def test_a_missing_file_ahead_of_visible_ones_is_still_failed(tmp_path):
     w.process_scene = seen_or_not(w)
     w.run()
     assert client.updates == [("1", ["f"]), ("2", ["d"])]
+
+
+def _stat_fails(monkeypatch, root, err):
+    """Every stat under `root` fails the way a dead mount does; chmod would
+    not, since the suite may run as root."""
+    from pathlib import Path
+    real = Path.exists
+
+    def exists(self, *a, **k):
+        if str(self).startswith(str(root / "lib")):
+            raise OSError(err, "stat failed")
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "exists", exists)
+
+
+def test_a_stat_error_is_not_visible_and_trips_the_guard(tmp_path, monkeypatch):
+    import errno
+    (tmp_path / "lib").mkdir()
+    client = Batch(scenes("lib/a.mp4", "lib/b.mp4", "lib/c.mp4"))
+    w = worker(tmp_path, client)
+    _stat_fails(monkeypatch, tmp_path, errno.ENOTCONN)
+    assert w.run() == 1
+    assert client.updates == []
+
+
+def test_a_stat_error_on_the_evidence_scene_does_not_escape(tmp_path, monkeypatch):
+    import errno
+    (tmp_path / "lib").mkdir()
+    client = Batch(scenes("gone.mp4", "lib/b.mp4"))
+    w = worker(tmp_path, client)
+    _stat_fails(monkeypatch, tmp_path, errno.ESTALE)
+    assert w.run() == 1
+    assert client.updates == []

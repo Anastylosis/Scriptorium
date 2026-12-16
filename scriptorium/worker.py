@@ -34,6 +34,17 @@ RETRY_FIRST = 300
 RETRY_MAX = 3600
 
 
+def _visible(path):
+    """Whether the file can be stat'ed. Any OSError counts as "not visible":
+    Path.exists() re-raises everything but ENOENT and a few others, so a dead
+    FUSE mount (ENOTCONN), a stale NFS handle or an EIO would otherwise skip
+    the mount guard or escape the loop."""
+    try:
+        return path.exists()
+    except OSError:
+        return False
+
+
 class Control:
     """Wakeup, pause and stop signalling for the single worker thread."""
 
@@ -156,7 +167,7 @@ class Worker:
         label = scene.get("title") or local.name
         log.info("scene %s: %s", scene["id"], label)
 
-        if not local.exists():
+        if not _visible(local):
             log.error("  ERROR path not visible to this container: %s", local)
             return outcomes.not_visible(local)
 
@@ -469,7 +480,7 @@ class Worker:
         than failing everything after it.
         """
         return any(other is not scene and other.get("files")
-                   and self.library.to_local(other).exists()
+                   and _visible(self.library.to_local(other))
                    for other in scenes)
 
     def run(self):
