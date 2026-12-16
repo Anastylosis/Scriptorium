@@ -67,7 +67,14 @@ floored at 1.2 so a single word is readable, and trimmed back if the next cue
 starts sooner. Short text gets less than 7: a cue stays up for its length at
 15 characters a second plus one second, so a two-word cue with a stretched end
 is gone in about 1.5 seconds. Chinese, Japanese and similar characters count
-as three, since each carries more. Subtitles written before 0.9.1 can hold the screen this way.
+as three, since each carries more.
+
+A segment longer than 84 characters (two 42-column lines) is split into
+consecutive cues, after sentence punctuation where there is any, then after
+commas, then at spaces, then anywhere for languages written without spaces.
+The segment's time is shared out in proportion to each piece's length, so
+this is an estimate: where the words fall inside a sentence is not known.
+`WORD_TIMESTAMPS=true` times them properly. Subtitles written before 0.9.1 can hold the screen this way.
 
 ### Word timestamps
 

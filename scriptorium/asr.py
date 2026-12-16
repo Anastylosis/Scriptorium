@@ -33,10 +33,15 @@ CJK_WEIGHT = 3
 CJK = re.compile("[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0002fa1f]")
 # Roughly one frame at 25fps: enough that two cues never render stacked.
 CUE_GAP_SECONDS = 0.04
-# Two 42-character lines. Only enforced when word timings let a split be timed.
+# Two 42-character lines. Without word timings a split is timed by length.
 MAX_CUE_CHARS = 84
 SENTENCE_END = ".?!…。？！"
 CLOSERS = "\"'”’)»」』"
+# A boundary is punctuation followed by a space or the end; CJK marks need no
+# space. Decimals and abbreviations like "3.5" never match.
+_CLOSE = re.escape(CLOSERS)
+SENTENCE_RE = re.compile(rf"[.?!…]+[{_CLOSE}]*(?=\s|$)|[。？！]+[{_CLOSE}]*")
+CLAUSE_RE = re.compile(r"[,;:](?=\s)|[、，；：]")
 
 # Segments matching these are almost always Whisper hallucinating on non-speech.
 JUNK_PATTERNS = [
@@ -62,10 +67,54 @@ def whisper_translates(name: str) -> bool:
     return "turbo" not in name.lower()
 
 
+def _reading_seconds(text):
+    n = len(text) + (CJK_WEIGHT - 1) * len(CJK.findall(text))
+    return n / READING_CPS + READING_PAD
+
+
 def _reading_limit(text):
     """How long `text` may stay up when its end is not trustworthy."""
-    n = len(text) + (CJK_WEIGHT - 1) * len(CJK.findall(text))
-    return min(max(n / READING_CPS + READING_PAD, MIN_CUE_SECONDS), MAX_CUE_SECONDS)
+    return min(max(_reading_seconds(text), MIN_CUE_SECONDS), MAX_CUE_SECONDS)
+
+
+def _split_text(text):
+    """Break text into pieces of at most MAX_CUE_CHARS: at sentence ends, else
+    clause marks, else spaces, else anywhere (unspaced scripts)."""
+    pieces = []
+    while len(text) > MAX_CUE_CHARS:
+        cut = 0
+        for rx in (SENTENCE_RE, CLAUSE_RE):
+            ends = [m.end() for m in rx.finditer(text, 0, MAX_CUE_CHARS + 1)
+                    if len(text[:m.end()].strip()) <= MAX_CUE_CHARS]
+            if ends:
+                cut = ends[-1]
+                break
+        if not cut:
+            # Even pieces, so 90 characters do not become 84 and 6.
+            size = -(-len(text) // -(-len(text) // MAX_CUE_CHARS))
+            cut = text.rfind(" ", 1, size + 1)
+            if cut <= 0:
+                cut = size
+        pieces.append(text[:cut].strip())
+        text = text[cut:].strip()
+    return [p for p in pieces + [text] if p]
+
+
+def _split_segment(start, end, text):
+    """Spread a segment's span over its pieces in proportion to their length.
+
+    The span is first bounded by twice the text's reading time: a stretched
+    end would otherwise push every later piece far past the speech."""
+    pieces = _split_text(text)
+    if len(pieces) < 2:
+        return [(start, end, text)]
+    span = min(end - start, 2 * _reading_seconds(text))
+    total, done, parts = sum(map(len, pieces)), 0, []
+    for piece in pieces:
+        parts.append((start + span * done / total,
+                      start + span * (done + len(piece)) / total, piece))
+        done += len(piece)
+    return parts
 
 
 def _usable_words(s):
@@ -109,13 +158,14 @@ def clean(segments, on_progress=None, words=False):
     """Drop hallucinations, and bound how long a cue may hold the screen.
 
     Junk phrases, silence artefacts and repeat loops are filtered out; every
-    surviving cue is clamped to MAX_CUE_SECONDS (less, for short text) and trimmed back if it would
-    overlap the cue after it (see MAX_CUE_SECONDS on why faster-whisper hands
+    surviving cue is clamped to MAX_CUE_SECONDS (less, for short text) and
+    trimmed back if it would overlap the cue after it (see MAX_CUE_SECONDS on why faster-whisper hands
     us ends that run minutes past the speech).
 
     With `words`, a segment carrying word timings is timed from its first and
-    last word, and split when too long for two lines. Filters still see the
-    whole segment.
+    last word, and split when too long for two lines. Without them a long
+    segment is split by punctuation and its span shared out by length. Filters
+    still see the whole segment.
 
     faster-whisper yields segments lazily, so consuming them here doubles as
     the progress signal: each segment's end timestamp is how far into the
@@ -149,6 +199,8 @@ def clean(segments, on_progress=None, words=False):
                 cues = ([(w[0].start, w[-1].end, text)]
                         if len(text) <= MAX_CUE_CHARS else _split_words(w)) or cues
                 timed = True
+        if not timed and len(text) > MAX_CUE_CHARS:
+            cues = _split_segment(s.start, s.end, text)
         for start, end, cue_text in cues:
             # Word-timed ends are real, so only the broadcast ceiling applies.
             limit = MAX_CUE_SECONDS if timed else _reading_limit(cue_text)

@@ -321,3 +321,86 @@ def test_models_pass_word_timestamps_only_when_enabled():
     assert "word_timestamps" not in calls[0]
     assert calls[1]["word_timestamps"] is True
     assert calls[1]["condition_on_previous_text"] is False
+
+
+SENTENCES = ("The first thing he said was quite long. And then she answered him back! "
+             "Nobody really knew why it happened at all, but it did. Then the room went quiet.")
+
+
+def test_a_long_segment_without_word_timings_is_split_at_sentence_ends():
+    assert len(SENTENCES) > s.MAX_CUE_CHARS
+    out = s.clean([seg(0.0, 25.0, SENTENCES)])
+    assert len(out) > 1
+    assert " ".join(texts(out)) == SENTENCES
+    assert all(len(t) <= s.MAX_CUE_CHARS for t in texts(out))
+    assert all(t.rstrip()[-1] in ".!?" for t in texts(out))
+
+
+def test_split_parts_share_the_segment_span_by_length():
+    out = s.clean([seg(100.0, 118.0, SENTENCES)])
+    assert out[0][0] == 100.0
+    assert out[-1][1] <= 118.0
+    starts = [c[0] for c in out]
+    assert starts == sorted(starts) and len(set(starts)) == len(starts)
+    # Proportional: the longest piece starts no earlier than its length implies.
+    n = len(out[0][2])
+    total = sum(len(t) for t in texts(out))
+    assert out[1][0] == pytest.approx(100.0 + 18.0 * n / total)
+    # And the whole segment is covered, not just its first 7 seconds.
+    assert out[-1][0] > 100.0 + s.MAX_CUE_SECONDS
+
+
+def test_a_stretched_long_segment_does_not_push_its_parts_away():
+    out = s.clean([seg(0.0, 600.0, SENTENCES)])
+    assert out[-1][0] < 2 * s._reading_seconds(SENTENCES)
+
+
+def test_long_text_with_no_sentence_ends_splits_at_clauses_then_spaces():
+    clauses = ", ".join(["a fairly ordinary stretch of talking"] * 4)
+    out = s.clean([seg(0.0, 20.0, clauses)])
+    assert len(out) > 1 and all(len(t) <= s.MAX_CUE_CHARS for t in texts(out))
+    assert all(t.endswith(",") for t in texts(out)[:-1])
+    spaced = " ".join(["word"] * 40)
+    out = s.clean([seg(0.0, 20.0, spaced)])
+    assert len(out) > 1 and all(len(t) <= s.MAX_CUE_CHARS for t in texts(out))
+    assert " ".join(texts(out)) == spaced
+
+
+def test_decimals_are_not_sentence_ends():
+    text = "the price went from 3.5 to 4.5 " + "and then it kept on rising " * 4
+    assert all(not t.endswith(("3.", "4.")) for t in texts(s.clean([seg(0, 20, text)])))
+
+
+def test_unspaced_text_is_split_by_sentence_mark_then_by_character():
+    jp = "これは最初の文です。" * 5 + "続きです。" * 4
+    out = s.clean([seg(0.0, 20.0, jp)])
+    assert "".join(texts(out)) == jp
+    assert all(len(t) <= s.MAX_CUE_CHARS and t.endswith("。") for t in texts(out))
+    blob = "あ" * 200
+    out = s.clean([seg(0.0, 20.0, blob)])
+    assert "".join(texts(out)) == blob
+    assert all(len(t) <= s.MAX_CUE_CHARS for t in texts(out))
+    assert max(map(len, texts(out))) - min(map(len, texts(out))) <= 1
+
+
+def test_the_filters_see_the_whole_segment_before_it_is_split():
+    junk = "Thanks for watching. " + "and so on and so forth " * 6
+    assert s.clean([seg(0.0, 20.0, junk)]) == []
+
+
+def test_splitting_stays_lazy():
+    pulled, log = [], []
+
+    def gen():
+        for i in range(3):
+            pulled.append(i)
+            yield seg(i * 30.0, i * 30.0 + 25.0, SENTENCES)
+
+    s.clean(gen(), on_progress=lambda e: log.append((len(pulled), e)))
+    assert log == [(1, 25.0), (2, 55.0), (3, 85.0)]
+
+
+def test_a_segment_with_unusable_words_still_splits():
+    w = [word(None, None, "x")]
+    out = s.clean([wseg(w, start=0.0, end=25.0, text=SENTENCES)], words=True)
+    assert len(out) > 1

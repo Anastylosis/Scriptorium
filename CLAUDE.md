@@ -214,6 +214,10 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
   `finish()` but still queues its rescan; the backoff lives in memory.
 - `clean(words=...)` takes the setting as a flag and never sniffs `.words`,
   so output with `WORD_TIMESTAMPS` off cannot change.
+- The reading-speed cap and the proportional split of long segments apply
+  only to cues **without** word timings. Word-timed ends are real, so a held
+  note keeps its length; and the split's span is bounded by twice the text's
+  reading time, or a stretched end drags every later piece with it.
 - `History.load()` runs after `bootstrap()`, which is what creates
   `STATE_DIR` in folder mode. History never fails a scene or startup.
 - The faster-whisper import is lazy inside `Models.get()`, which is why the
