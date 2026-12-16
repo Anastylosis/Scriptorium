@@ -1432,3 +1432,57 @@ def test_a_subtitle_is_recorded_before_it_is_written(tmp_path, monkeypatch):
     monkeypatch.setattr(subs_mod, "write_text", spy)
     w.process_scene(w.library.poll()[0])
     assert seen == [True]
+
+
+class _Killed(BaseException):
+    pass
+
+
+def _failing_srt_write(monkeypatch, exc):
+    from scriptorium import subtitles as subs_mod
+    real = subs_mod.write_text
+
+    def write(text, dest):
+        if dest.suffix == ".srt":
+            raise exc
+        return real(text, dest)
+    monkeypatch.setattr(subs_mod, "write_text", write)
+    return lambda: monkeypatch.setattr(subs_mod, "write_text", real)
+
+
+def test_a_failed_redo_does_not_certify_the_old_subtitle(tmp_path, monkeypatch):
+    # Noting the old video's subtitle as written before a write that then
+    # failed (disk full) left it recorded as the new version's: the entry
+    # went ok with the old text and REGENERATE=never never redid it.
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Spoken("en", "uno")
+    _run_once(w)
+    _change(path)
+    restore = _failing_srt_write(monkeypatch, OSError(28, "No space left"))
+    w.models = Spoken("en", "dos")
+    _run_once(w)
+    restore()
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en",
+                      WATCH_RETRY_FAILED="true")
+    w.models = Spoken("en", "dos")
+    _run_once(w)
+    assert "dos" in (tmp_path / "clip.en.srt").read_text()
+
+
+def test_a_redo_killed_at_its_write_is_redone_after_a_restart(
+        tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Spoken("en", "uno")
+    _run_once(w)
+    _change(path)
+    restore = _failing_srt_write(monkeypatch, _Killed())
+    w.models = Spoken("en", "dos")
+    with pytest.raises(_Killed):
+        _run_once(w)
+    restore()
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Spoken("en", "dos")
+    _run_once(w)
+    assert "dos" in (tmp_path / "clip.en.srt").read_text()

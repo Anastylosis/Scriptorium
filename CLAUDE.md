@@ -102,9 +102,11 @@ tuple; there is no Cue class.
   it. On disk `pending` is a field of the entry (an entry with only that
   field is a video never finished); in memory `Ledger.pending` is separate
   from `entries`. A record missing `size`, `wrote` or `stale`, or holding a
-  non-string path, is dropped at load, and only that record. A file is noted
-  **before** it is written (a kill between the two must not leave it
-  untracked; a record of a file that never landed is filtered as missing),
+  non-string path, is dropped at load, and only that record. A **new** file is
+  noted before it is written (a kill between the two must not leave it
+  untracked; if the write fails, the record names a missing file, which is
+  filtered out); an existing one, the old video's subtitle on a redo, only
+  after (noted first, a failed write would certify the old text as current),
   and `FolderLibrary.wrote` swallows any save error, not only `OSError`: one
   failed save must not fail the target and every later one. The ledger is
   saved with ASCII escapes, so a filename that is not valid UTF-8 saves.
@@ -324,7 +326,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-870 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+872 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

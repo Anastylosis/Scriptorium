@@ -525,13 +525,19 @@ class Worker:
             # still hand-made.
             if not self._may_write(dest):
                 continue
-            # Recorded before the write: a kill between the two must not
-            # leave a file nobody tracks. _may_write has cleared dest, and a
-            # record of a file that never landed is filtered as missing.
-            self.library.wrote(scene, [dest])
+            # A new file is recorded before the write, so a kill between the
+            # two cannot leave it untracked; if the write fails, the record
+            # names a file that is not there, which is filtered as missing.
+            # An existing one (the old video's subtitle on a redo) only after:
+            # recorded first, a failed write would certify the old text.
+            fresh = not _visible(dest)
+            if fresh:
+                self.library.wrote(scene, [dest])
             subtitles.write_text(
                 subtitles.render(annotated, fmt=fmt, note=note), dest)
             self._written.add(dest)
+            if not fresh:
+                self.library.wrote(scene, [dest])
             wrote.append(fmt)
             log.info("  wrote %s (%d cues)", dest.name, len(cues))
             self.store.add_completed(f"{dest.name} — {len(cues)} cues")
