@@ -563,6 +563,37 @@ def test_a_video_that_vanished_after_the_poll_is_not_ledgered(tmp_path):
     assert len(lib.poll()) == 1
 
 
+def test_a_mount_that_drops_during_the_work_is_not_ledgered_failed(
+        tmp_path, monkeypatch):
+    # The video was visible when the scene started; the OSError from the dead
+    # mount became a plain failure, and the queue-time stat buried the file.
+    media = tmp_path / "media"
+    video(media / "a.mkv")
+    video(media / "b.mkv")
+    saved = tmp_path / "saved"
+    cfg = config.from_env({"WATCH_DIRS": str(media), "WATCH_MIN_AGE": "0",
+                           "STATE_DIR": str(tmp_path / "state"),
+                           "WATCH_LANGS": "en", "RUN_ONCE": "1"})
+    from scriptorium import worker as worker_mod
+    monkeypatch.setattr(worker_mod, "probe_duration", lambda path: 60.0)
+    w = Worker(cfg, status.Store(), library=FolderLibrary(cfg))
+    w.library.bootstrap()
+
+    class Dropping(Models):
+        def detect_language(self, path, duration):
+            if not saved.exists():
+                media.rename(saved)
+                media.mkdir()
+            raise FileNotFoundError(2, "No such file", str(path))
+
+    w.models = Dropping()
+    w.run()
+    media.rmdir()
+    saved.rename(media)
+    assert w.library.ledger.entries == {}
+    assert len(w.library.poll()) == 2
+
+
 # -- a changed video ------------------------------------------------------
 
 class Second(Models):

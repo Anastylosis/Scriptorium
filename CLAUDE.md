@@ -76,8 +76,8 @@ tuple; there is no Cue class.
 - The ledger forgets a file only under a root that produced **at least one
   video that poll**: an unmounted directory reads as empty, and pruning on
   that would re-transcribe a library because its NFS server blinked.
-- An `invisible` result (file gone before the worker opened it) is never
-  ledgered. `guards_mount` is off here, so a `failed` entry with the
+- An `invisible` result (file gone before the worker opened it, or after a
+  failure mid-work: `process_scene` re-checks `_visible`) is never ledgered. `guards_mount` is off here, so a `failed` entry with the
   queue-time stat would match again when the mount returns and bury the file.
 - A changed video re-queues with `stale`, the files its old entry wrote; the
   worker redoes those carrying our marker whatever `REGENERATE` says, or under
@@ -258,7 +258,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-747 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+748 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

@@ -195,6 +195,23 @@ class Worker:
         if not wanted:
             return outcomes.Scene()
         self._require_writable(local, wanted)
+        try:
+            result = self._work(local, scene, wanted, files, label)
+        except outcomes.Blocked:
+            raise
+        except Exception:
+            if _visible(local):
+                raise
+            result = None
+        # A mount that dropped mid-work surfaces as whatever the decoder or
+        # writer raised; said so, it is not ledgered as this file's failure.
+        if result is None or (not result.ok and not _visible(local)):
+            log.error("  ERROR path no longer visible to this container: %s",
+                      local)
+            return outcomes.not_visible(local)
+        return result
+
+    def _work(self, local, scene, wanted, files, label):
 
         duration = files[0].get("duration") or probe_duration(local)
         self.store.update(status="working", scene=label, scene_id=scene["id"],
