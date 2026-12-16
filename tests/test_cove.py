@@ -487,3 +487,37 @@ def test_a_stale_failed_tag_is_removed_when_the_video_succeeds():
     lib = library(fake)
     lib.finish(lib.poll()[0], outcomes.Scene())
     assert fake.videos[1]["tagIds"] == [DONE]
+
+
+def test_a_failed_rescan_is_kept_for_the_next_flush():
+    fake = FakeCove()
+    original = fake.request
+    down = {"on": True}
+
+    def flaky(method, path, body=None):
+        if down["on"] and path == "/api/videos/3/rescan":
+            raise CoveError("Cove HTTP 500", status=500)
+        return original(method, path, body)
+    fake.request = flaky
+    lib = CoveLibrary(cfg(), client=fake)
+    pending = {"3", "4"}
+    lib.flush(pending)
+    assert pending == {"3"}
+    down["on"] = False
+    lib.flush(pending)
+    assert pending == set()
+    assert "/api/videos/3/rescan" in fake.paths("POST")
+
+
+def test_a_rescan_of_a_deleted_video_is_not_retried():
+    fake = FakeCove()
+    original = fake.request
+
+    def gone(method, path, body=None):
+        if path == "/api/videos/3/rescan":
+            raise CoveError("Cove HTTP 404", status=404)
+        return original(method, path, body)
+    fake.request = gone
+    pending = {"3"}
+    CoveLibrary(cfg(), client=fake).flush(pending)
+    assert pending == set()

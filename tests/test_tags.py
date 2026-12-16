@@ -255,3 +255,21 @@ def test_a_stale_failed_tag_is_dropped_when_the_scene_succeeds():
     w.library.finish(scene, outcomes.Scene())
     _, written = client.updates[0]
     assert written == [plan.done_id]
+
+
+def test_a_failed_scan_request_is_kept_for_the_next_flush():
+    client, plan = plan_for(["subs:en"])
+    w = worker_with(plan, client)
+    calls = []
+
+    def scan(paths):
+        calls.append(list(paths))
+        if len(calls) == 1:
+            raise RuntimeError("stash blip")
+    client.metadata_scan = scan
+    pending = {"/data/b", "/data/a"}
+    w.library.flush(pending)
+    assert pending == {"/data/a", "/data/b"}
+    w.library.flush(pending)
+    assert pending == set()
+    assert calls == [["/data/a", "/data/b"]] * 2

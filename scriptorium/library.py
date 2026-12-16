@@ -186,7 +186,10 @@ class StashLibrary(TaggedLibrary):
         try:
             self.client.metadata_scan(paths)
         except Exception as e:
-            log.error("  could not ask Stash to rescan %d path(s): %s",
+            # The scenes are already tagged done, so nothing else would ever
+            # ask again. One attempt per flush: the next flush retries.
+            pending.update(paths)
+            log.error("  could not ask Stash to rescan %d path(s), will retry: %s",
                       len(paths), e)
 
 
@@ -337,4 +340,8 @@ class CoveLibrary(TaggedLibrary):
             try:
                 self.client.rescan_video(vid)
             except Exception as e:
+                # A video deleted since will never answer; anything else is
+                # kept for the next flush, as the video is already tagged done.
+                if getattr(e, "status", None) != 404:
+                    pending.add(vid)
                 log.error("  could not ask Cove to rescan video %s: %s", vid, e)

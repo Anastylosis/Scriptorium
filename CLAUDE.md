@@ -169,6 +169,9 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
   optimisation the fallback drops, and on an id-sorted queue a directory
   comes back dozens of times — flushing on every change is most of the way
   back to a job per scene.
+- A failed rescan request stays in `pending` for the next flush (Cove drops a
+  404): the scene is already tagged done, so nothing else would ever ask the
+  library to look at the caption again.
 - `start_http()` runs before tag setup and the model pull, so the page is up
   during a multi-gigabyte download.
 - The salvage write happens **before** the LLM call.
@@ -215,7 +218,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 
 ## Testing
 
-664 tests, ~7s, no network or model downloads. Audio tests synthesise real
+667 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing
