@@ -74,6 +74,10 @@ A cue is a plain `(start, end, text)` tuple. There is no Cue class.
   that poll**. An unmounted directory reads as an empty one rather than an
   error, and pruning on that would re-transcribe a library because its NFS
   server blinked.
+- An `invisible` result (the file was gone by the time the worker opened it)
+  is never ledgered. `guards_mount` is off here, so `finish()` would record
+  `failed` with the queue-time stat, which matches again when the mount
+  returns and buries the file for good.
 - `outcomes.Scene.wrote` exists because the ledger cannot reconstruct what
   landed from the target list: the salvaged source transcript is written
   under a language nobody asked for, by a target that then failed.
@@ -201,7 +205,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 
 ## Testing
 
-657 tests, ~7s, no network or model downloads. Audio tests synthesise real
+658 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing

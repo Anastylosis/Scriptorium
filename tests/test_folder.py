@@ -523,3 +523,14 @@ def test_a_nested_mount_that_dropped_out_is_not_forgotten(tmp_path):
     shallow.unlink()                    # /nfs is now an empty mountpoint
     lib.poll()
     assert set(lib.ledger.entries) == {str(shallow), str(deep)}
+
+
+def test_a_video_that_vanished_after_the_poll_is_not_ledgered(tmp_path):
+    # The mount dropped between the walk and the open. Recording `failed`
+    # with the queue-time stat would bury the file once the mount is back.
+    path = video(tmp_path / "clip.mkv")
+    lib = library(tmp_path, WATCH_LANGS="en")
+    scene = lib.poll()[0]
+    lib.finish(scene, outcomes.not_visible(path))
+    assert lib.ledger.entries == {}
+    assert len(lib.poll()) == 1

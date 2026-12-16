@@ -165,7 +165,8 @@ class FolderLibrary:
     """Videos under a watched mount, with `subs.<lang>` files for requests."""
 
     # Every job came off a walk of the disk moments ago; the ledger's own
-    # pruning rule is what guards a dropped mount here.
+    # pruning rule and finish() declining to record an invisible file are
+    # what guard a dropped mount here.
     guards_mount = False
 
     def __init__(self, cfg, ledger=None):
@@ -342,6 +343,12 @@ class FolderLibrary:
 
     def finish(self, scene, result):
         path = Path(scene["files"][0]["path"])
+        # A video that vanished after the poll is not a failure to remember:
+        # when the mount returns its stat matches the queue-time one, so a
+        # `failed` entry would bury it. Unrecorded, it is offered again, or
+        # forgotten by pruning if it is really gone.
+        if result.invisible:
+            return
         # The stat taken when the job was queued, not a fresh one: a file
         # that changed while we were transcribing it has not been done.
         self.ledger.record(path, scene["size"], scene["mtime"],
