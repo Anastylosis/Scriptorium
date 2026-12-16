@@ -46,3 +46,71 @@ def test_to_stash_is_the_inverse():
 def test_to_stash_leaves_uncovered_paths_alone():
     m = PathMapper("/data", "/media")
     assert m.to_stash("/elsewhere/a.mp4") == "/elsewhere/a.mp4"
+
+
+def test_root_prefix_maps_every_absolute_path():
+    # PATH_FROM=/ used to strip to "" and read as "no mapping", so nothing
+    # was translated and the mount guard blamed the mount.
+    m = PathMapper("/", "/media")
+    assert m.to_local("/data/a.mp4") == Path("/media/data/a.mp4")
+    assert m.to_local("/a.mp4") == Path("/media/a.mp4")
+
+
+def test_root_as_path_to_strips_the_prefix():
+    m = PathMapper("/data", "/")
+    assert m.to_local("/data/a.mp4") == Path("/a.mp4")
+
+
+def test_bare_prefix_under_root_path_to_is_root_not_dot():
+    # Path("") is ".", which the worker would then open or scan.
+    m = PathMapper("/data", "/")
+    assert m.to_local("/data") == Path("/")
+
+
+def test_to_stash_handles_root():
+    m = PathMapper("/", "/media")
+    assert m.to_stash(Path("/media/x/a.mp4")) == "/x/a.mp4"
+
+
+def test_windows_stash_paths_are_mapped():
+    # Stash on Windows reports backslashes; the container sees the mount.
+    m = PathMapper("C:\\media", "/data")
+    assert m.to_local("C:\\media\\x\\a.mp4") == Path("/data/x/a.mp4")
+    assert m.to_local("C:\\media") == Path("/data")
+
+
+def test_windows_prefix_with_forward_slashes_also_matches():
+    m = PathMapper("C:/media", "/data")
+    assert m.to_local("C:\\media\\a.mp4") == Path("/data/a.mp4")
+
+
+def test_linux_backslash_is_not_a_separator():
+    m = PathMapper("/data", "/media")
+    assert m.to_local("/data/a\\b.mp4") == Path("/media/a\\b.mp4")
+
+
+def test_stash_parent_of_windows_path_is_the_directory():
+    # Path("C:\\media\\a.mp4").parent is "." on Linux, which was sent to
+    # metadataScan.
+    from scriptorium.paths import stash_parent
+    assert stash_parent("C:\\media\\x\\a.mp4") == "C:\\media\\x"
+    assert stash_parent("C:\\a.mp4") == "C:\\"
+
+
+def test_stash_parent_of_posix_path():
+    from scriptorium.paths import stash_parent
+    assert stash_parent("/data/x/a.mp4") == "/data/x"
+    assert stash_parent("/a.mp4") == "/"
+
+
+def test_stash_parent_is_empty_without_a_directory():
+    from scriptorium.paths import stash_parent
+    assert stash_parent("a.mp4") == ""
+    assert stash_parent("") == ""
+
+
+def test_stash_library_parent_of_never_yields_dot():
+    from scriptorium.library import StashLibrary
+    scene = {"files": [{"path": "C:\\media\\a.mp4"}]}
+    assert StashLibrary.parent_of(scene) == "C:\\media"
+    assert StashLibrary.parent_of({"files": [{"path": "a.mp4"}]}) == ""

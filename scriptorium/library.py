@@ -24,10 +24,9 @@ A library answers:
 """
 
 import logging
-from pathlib import Path
 
 from . import cove, tags
-from .paths import PathMapper
+from .paths import PathMapper, stash_parent
 from .stash import Client
 
 log = logging.getLogger(__name__)
@@ -150,10 +149,11 @@ class StashLibrary(TaggedLibrary):
         """The directory Stash keeps the scene's file in.
 
         Stash's own path, not the mapped local one — this is what Stash is
-        told to go and look at.
+        told to go and look at. Split by Stash's separator: pathlib on Linux
+        reads `C:\\media\\a.mp4` as one name and its parent as ".".
         """
         files = scene.get("files") or []
-        return str(Path(files[0]["path"]).parent) if files else ""
+        return stash_parent(files[0]["path"]) if files else ""
 
     # -- finishing --------------------------------------------------------
 
@@ -190,8 +190,13 @@ class StashLibrary(TaggedLibrary):
         """
         if not pending:
             return
-        paths = sorted(pending)
+        paths = sorted(p for p in pending if p)
+        if len(paths) < len(pending):
+            log.warning("  %d scene(s) report no directory; not rescanning for them",
+                        len(pending) - len(paths))
         pending.clear()
+        if not paths:
+            return
         try:
             self.client.metadata_scan(paths)
         except Exception as e:
