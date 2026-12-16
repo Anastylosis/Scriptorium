@@ -107,8 +107,9 @@ class Worker:
         self._llm_ready = True
         # scene id -> (retries so far, monotonic time it is next due)
         self._retries = {}
-        # scene id -> the stale subtitles a held attempt already rewrote, so
-        # the retry reads them as current instead of transcribing again.
+        # scene id -> the subtitles a held attempt already wrote, so the retry
+        # reads stale ones as current instead of transcribing again, and does
+        # not take its own files for a sibling's.
         self._rewritten = {}
         self._carried = set()
         # Scenes a dry run has already looked at: nothing is written, so the
@@ -400,8 +401,12 @@ class Worker:
         # Overwriting our own file is only safe when nothing else could own
         # it: a sibling tagged in an earlier or later poll is not a rival.
         if cfg.run.regenerate != "never":
+            # Not this scene's own files: an earlier target of it (or a held
+            # attempt) wrote them, and no sibling is behind that.
+            own = self._written | self._carried
             ours = [f for f in pending
-                    if subtitles.looks_generated(subtitles.dest_for(local, lang, f))]
+                    if subtitles.dest_for(local, lang, f) not in own
+                    and subtitles.looks_generated(subtitles.dest_for(local, lang, f))]
             siblings = self.library.sleeping_siblings(local) if ours else []
             if siblings:
                 sibling = siblings[0]
@@ -754,8 +759,7 @@ class Worker:
                 if result.needs_scan:
                     pending_scans.add(parent)
                 if result.retry and self._retry_later(scene):
-                    done = (self._written | self._carried) & set(
-                        scene.get("stale") or ())
+                    done = self._written | self._carried
                     if done:
                         self._rewritten[scene["id"]] = done
                 else:

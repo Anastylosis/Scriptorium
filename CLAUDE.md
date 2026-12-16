@@ -125,6 +125,8 @@ These cause silent failures, not errors:
   poll, so under `if-ours`/`always` a file of ours is not overwritten while a
   same-stem video that is not asking sits beside it
   (`TaggedLibrary.sleeping_siblings`): it may be that sibling's transcript.
+  Files this scene already wrote (an earlier target, or a held attempt) are
+  exempt, or its own output would read as a sibling's.
 - A caption attaches only when a scan **walks the subtitle file itself**
   (`task_scan.go` calls `AssociateCaptions` from its `.srt`/`.vtt` rejection
   branch; `scene.ScanHandler` only cleans). So `metadata_scan` takes the
@@ -201,9 +203,9 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 - `translate.is_transient` alone decides an LLM failure is worth retrying
   (unreachable, 5xx, 408/429, truncated reply), asked only of the LLM call. A
   retried scene skips `finish()` but still queues its rescan; the backoff is in
-  memory, bounded by `RETRY_TRANSIENT`. So are the stale subtitles a held
-  attempt already rewrote (`_rewritten`), or the retry would call them stale
-  and transcribe again.
+  memory, bounded by `RETRY_TRANSIENT`. So are the subtitles a held
+  attempt already wrote (`_rewritten`), or the retry would call the stale ones
+  stale and transcribe again, and its own files a sibling's.
 - The rescan flush is keyed on **how many scenes a directory has left**
   (`remaining`), with a `SCAN_INTERVAL` backstop, not on the path changing:
   path sort is an optimisation the fallback drops, and on an id-sorted queue
@@ -286,7 +288,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-795 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+798 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

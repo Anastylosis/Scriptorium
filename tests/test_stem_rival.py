@@ -1,6 +1,8 @@
 """Two videos that would write the same subtitle name: only a rival that is
 itself asking for a subtitle may hold the name back."""
 
+import urllib.error
+
 import pytest
 
 from scriptorium import config, status, subtitles, tags
@@ -134,3 +136,72 @@ def test_a_sibling_that_is_not_a_video_does_not_hold_the_name(tmp_path):
         w.models = Cues()
         w.run()
     assert client.updates == [("1", ["d"])]
+
+
+# -- a scene's own earlier files are not a sibling's -----------------------
+
+class Japanese(Cues):
+    def detect_language(self, path, duration):
+        return "ja", 1.0
+
+
+def _translating(tmp_path, client, mode, down=False):
+    w = Worker(config.from_env({"RUN_ONCE": "1", "PATH_FROM": "/data",
+                                "PATH_TO": str(tmp_path), "REGENERATE": mode,
+                                "OLLAMA_URL": "http://llm"}),
+               status.Store(), client=client)
+    w.library.done_id, w.library.failed_id = "d", "f"
+    w.library.plan = tags.Plan(
+        requests={"t": tags.RequestTag("t", "subs:en", "en"),
+                  "j": tags.RequestTag("j", "subs:ja", "ja")},
+        done_id="d", failed_id="f")
+    w.library.refresh_plan = lambda: w.library.plan
+    w.models = Japanese()
+    w._llm_ready = True
+
+    def translate(cues, src, dst, on_progress=None):
+        if down:
+            raise urllib.error.URLError("connection refused")
+        return [(s, e, "EN:" + t) for s, e, t in cues]
+    w.ollama.translate = translate
+    return w
+
+
+def _both(sid="1", name="a.mkv", caps=()):
+    return {"id": sid, "files": [{"path": f"/data/{name}", "duration": 60.0}],
+            "tags": [{"id": "t"}, {"id": "j"}], "captions": list(caps)}
+
+
+@pytest.mark.parametrize("mode", ["if-ours", "always"])
+def test_a_scene_does_not_refuse_the_file_its_own_target_just_wrote(tmp_path, mode):
+    # Translating to English writes the Japanese transcript too; the ja
+    # target then met that file, called it a sleeping sibling's, and the
+    # fresh request ended failed.
+    (tmp_path / "a.mkv").write_bytes(b"")
+    (tmp_path / "a.mp4").write_bytes(b"")
+    client = Batch([_both()])
+    _translating(tmp_path, client, mode).run()
+    assert client.updates == [("1", ["d"])]
+    assert (tmp_path / "a.ja.srt").exists() and (tmp_path / "a.en.srt").exists()
+
+
+def test_a_held_retry_does_not_refuse_the_file_its_earlier_attempt_wrote(tmp_path):
+    (tmp_path / "a.mkv").write_bytes(b"")
+    (tmp_path / "a.mp4").write_bytes(b"")
+
+    class Repeat(Batch):
+        def find_tagged_scenes(self, ids):
+            return self.scenes
+
+    client = Repeat([_both()])
+    w = _translating(tmp_path, client, "if-ours", down=True)
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    w.run()
+    assert client.updates == [] and (tmp_path / "a.ja.srt").exists()
+    clock[0] += 4000
+    w.ollama.translate = lambda cues, src, dst, on_progress=None: [
+        (s, e, "EN:" + t) for s, e, t in cues]
+    w.run()
+    assert client.updates == [("1", ["d"])]
+    assert "EN:" in (tmp_path / "a.en.srt").read_text()
