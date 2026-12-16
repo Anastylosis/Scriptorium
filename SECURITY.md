@@ -23,6 +23,7 @@ Scriptorium makes outbound requests to:
 - **Your Stash instance** (default `http://stash:9999`) — GraphQL only.
 - **Your Cove instance**, if `COVE_URL` is set — its REST API only, in place of Stash.
 - **Your LLM server** (Ollama or OpenAI-compatible), if `OLLAMA_URL` or `LLM_URL` is set — translation only.
+- **api.github.com**, once a day, to look up the latest Scriptorium release. It sends only a `User-Agent` of `scriptorium/<version>`. Set `UPDATE_CHECK=0` to turn it off; dev and `master` images never make it.
 - **huggingface.co**, once per model, to download the Whisper weights.
 
 Nothing is sent to any analytics service or other third party. Subtitle text

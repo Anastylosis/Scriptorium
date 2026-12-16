@@ -46,6 +46,7 @@ captions.py   what Stash already has attached
 outcomes.py   per-target results; decides done vs failed, and rescan
 worker.py     the queue loop, indifferent to which library it is
 status.py     state store, status page, POST controls
+updates.py    newer-release check against GitHub; skipped on 0.0.0 builds
 history.py    per-scene outcomes appended to STATE_DIR, served at /history
 privileges.py PUID/PGID: drop root before anything is written
 ```
@@ -200,7 +201,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 
 ## Testing
 
-627 tests, ~7s, no network or model downloads. Audio tests synthesise real
+655 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing

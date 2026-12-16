@@ -18,6 +18,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 | `OVERWRITE` | `0` | Older spelling; `1` means `REGENERATE=always`. Ignored when `REGENERATE` is set |
 | `MIN_LANG_CONFIDENCE` | `0` | A number from 0 to 1. A scene whose detected language scores below it ends as failed instead of being transcribed. `0` is off. See [How it works](how-it-works.md#routing) |
 | `REUSE_TRANSCRIPT` | `1` | Translate from an existing transcript instead of re-transcribing |
+| `UPDATE_CHECK` | `1` | Once a day, ask GitHub whether a newer release exists and say so in the log and on the status page. `0` stops the container calling GitHub. Skipped on images that are not a release build — see [How it works](how-it-works.md#status-page) |
 | `HTTP_HOST` | `0.0.0.0` | Status page bind address — see [SECURITY.md](../SECURITY.md#the-status-page) |
 | `HTTP_PORT` | `8088` | Status page port |
 | `PUID` | unset | Run as this UID after startup, so subtitles are not root-owned. Needs the container to start as root; unset keeps root |

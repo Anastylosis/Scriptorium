@@ -143,6 +143,13 @@ Only released images report a real number; a `master` or `sha-` image
 reports `0.0.0`, because it was not built from a version tag and its
 output should not claim one. The image tag says which build it is.
 
+A release image also asks GitHub once a day whether a newer release exists.
+If one does, the log says so once per version, the page shows a notice, and
+`/json` carries it as `update` (`version` and `url`; `null` otherwise). Nothing
+is downloaded or restarted. A build newer than the latest release is not
+reported, a lookup that fails is ignored, and `UPDATE_CHECK=0` turns the
+lookup off. Images with no release tag skip it.
+
 `http://<host>:8088/json` returns the same state as JSON if you'd rather
 poll it from somewhere else.
 

@@ -258,6 +258,8 @@ class RunCfg:
     # How often a scene that failed only because the LLM was unreachable is
     # asked again before it is tagged failed. 0 fails it at once.
     retry_transient: int = 5
+    # Ask GitHub whether a newer release exists. Informational only.
+    update_check: bool = True
 
 
 @dataclass(frozen=True)
@@ -413,6 +415,7 @@ def _build(env) -> Config:
             reuse_transcript=_bool(env, "REUSE_TRANSCRIPT", True),
             min_lang_confidence=_confidence(env),
             retry_transient=_retry_transient(env),
+            update_check=_bool(env, "UPDATE_CHECK", True),
         ),
         server=ServerCfg(
             host=_get(env, "HTTP_HOST", "0.0.0.0"),

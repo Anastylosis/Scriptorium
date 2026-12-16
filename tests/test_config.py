@@ -62,6 +62,7 @@ def test_every_int_env_var_is_wired(name, path, value):
     ("DRY_RUN", ("run", "dry_run")),
     ("OLLAMA_PULL", ("ollama", "pull")),
     ("WATCH_RETRY_FAILED", ("watch", "retry_failed")),
+    ("UPDATE_CHECK", ("run", "update_check")),
 ])
 def test_every_bool_env_var_is_wired(name, path):
     section, field = path

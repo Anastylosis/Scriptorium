@@ -2,7 +2,7 @@ import logging
 import signal
 import sys
 
-from . import config, logsetup, privileges, status
+from . import __version__, config, logsetup, privileges, status, updates
 from .history import History
 from .worker import Control, Worker
 
@@ -42,6 +42,9 @@ def main(argv=None):
     status.serve(store, ring, control, cfg.server.host, cfg.server.port,
                  history=history)
     log.info("status page on http://%s:%d", cfg.server.host, cfg.server.port)
+
+    # A daemon thread: it never delays the model pull or the queue.
+    updates.Checker(store, __version__, cfg.run.update_check).start()
 
     worker = Worker(cfg, store, control, history=history)
     log.info("scriptorium starting — %s", worker.library.label())

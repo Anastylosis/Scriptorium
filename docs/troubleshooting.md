@@ -125,3 +125,10 @@ Leave `DEVICE` at `cpu`. See
 Set `MODEL=large-v3` and ask for it again. Recurring junk lines specific to
 your files can be added to the hallucination filter in your own image — see
 [Hallucination handling](how-it-works.md#hallucination-handling).
+
+## Does the container call GitHub?
+
+Yes, once a day, from release images only, to see whether a newer version
+exists (see [SECURITY.md](../SECURITY.md#network)). It needs no credentials and
+a failure is silent. On a box with no route out it simply never reports. Set
+`UPDATE_CHECK=0` to stop it.

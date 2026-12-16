@@ -41,6 +41,8 @@ class Store:
             # How a library says work arrives, when it is not tags in Stash.
             "waiting_hint": None,
             "poll_note": None,
+            # {"version", "url"} once a newer release is known.
+            "update": None,
             "version": __version__,
         }
 
@@ -141,6 +143,7 @@ CSS = """
            padding:7px 15px; font:inherit; font-size:11.5px; letter-spacing:.11em;
            text-transform:uppercase; cursor:pointer; transition:border-color .18s; }
   button:hover { border-color:var(--faded); }
+  .update { color:var(--amber); font-size:12px; margin:14px 0 0; }
   .note { color:var(--lapis); font-size:12px; margin:14px 0 0; }
 
   /* finished */
@@ -325,6 +328,13 @@ def render(store, ring, paused=False):
     block.append(_controls(paused))
     if st.get("poll_note"):
         block.append(f'<p class="note">{html.escape(st["poll_note"])}</p>')
+
+    upd = st.get("update")
+    if upd:
+        block.append(
+            f'<p class="update">Scriptorium v{html.escape(upd["version"])} is '
+            f'available. <a href="{html.escape(upd["url"], quote=True)}">'
+            f'Release notes</a></p>')
 
     body = _row("state", "".join(block))
     if st["completed"]:
