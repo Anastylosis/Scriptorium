@@ -414,10 +414,16 @@ class Worker:
         """
         if src in cache:
             return cache[src]
-        # regenerate=always is a request to redo the work, not to recycle it.
+        # regenerate=always is a request to redo the work, not to recycle it;
+        # if-ours says the same of files carrying our marker.
         if self.cfg.run.reuse_transcript and self.cfg.run.regenerate != "always":
             for fmt in self.cfg.output.formats:
                 path = subtitles.dest_for(local, src, fmt)
+                # if-ours asks for our own output to be redone; translating
+                # from it would republish the old transcript with a new date.
+                if (self.cfg.run.regenerate == "if-ours"
+                        and subtitles.looks_generated(path)):
+                    continue
                 existing = subtitles.load(path)
                 if existing:
                     log.info("  translating from %s (%d cues), no new transcription",

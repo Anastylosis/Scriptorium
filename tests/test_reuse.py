@@ -171,3 +171,20 @@ def test_regenerate_always_forces_a_fresh_transcript(tmp_path):
 
 def test_reuse_is_on_by_default():
     assert config.from_env({}).run.reuse_transcript is True
+
+
+def test_if_ours_does_not_recycle_our_own_transcript(tmp_path):
+    import pytest
+    video = tmp_path / "clip.mp4"
+    subtitles.write_srt(with_annotation(CUES, PROV, media_duration=20.0),
+                        tmp_path / "clip.en.srt")
+    w = make_worker({"REGENERATE": "if-ours"})
+    with pytest.raises(AttributeError):
+        w._source_cues(video, "en", {})     # went to Whisper, models is None
+
+
+def test_if_ours_still_reuses_a_hand_made_transcript(tmp_path):
+    video = tmp_path / "clip.mp4"
+    subtitles.write_srt(CUES, tmp_path / "clip.en.srt")
+    w = make_worker({"REGENERATE": "if-ours"})
+    assert w._source_cues(video, "en", {}) == CUES

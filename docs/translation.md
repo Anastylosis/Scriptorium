@@ -118,7 +118,9 @@ That applies to any transcript, not only ones this tool wrote — a hand-made or
 downloaded one is usually a better source than a fresh machine transcript. Our
 own generation marker is stripped before translating, so it never gets fed to
 the LLM. Set `REUSE_TRANSCRIPT=0` to always transcribe from the audio;
-`REGENERATE=always` implies it, since that is a request to redo the work.
+`REGENERATE=always` implies it, since that is a request to redo the work, and
+`REGENERATE=if-ours` implies it for transcripts this tool wrote (a hand-made
+one is still used).
 
 ## If translation fails
 
@@ -131,8 +133,8 @@ When the LLM cannot be reached at all — connection refused, a timeout, a 5xx
 from Ollama — the scene is not marked failed. Its request stays in place and
 it is tried again after 5 minutes, then 10, 20, and so on up to an hour
 between tries; the retry translates from the transcript already on disk
-rather than transcribing again (unless `REUSE_TRANSCRIPT=0` or
-`REGENERATE=always` says otherwise). After `RETRY_TRANSIENT` retries (default 5)
+rather than transcribing again (unless `REUSE_TRANSCRIPT=0`, `REGENERATE=always`,
+or `REGENERATE=if-ours` with a transcript of ours, says otherwise). After `RETRY_TRANSIENT` retries (default 5)
 it is marked failed after all. `RETRY_TRANSIENT=0` marks it failed at once.
 The status page shows how many scenes are held back this way. With
 `RUN_ONCE=1` such a scene is simply left queued for the next run.
