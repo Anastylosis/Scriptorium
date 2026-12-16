@@ -149,7 +149,7 @@ def test_a_video_is_shaped_like_a_stash_scene():
         "captions": [{"language_code": "eng", "caption_type": "srt"},
                      {"language_code": "en", "caption_type": "vtt"}],
     }
-    assert captions.registered(s, "en", "srt")
+    assert captions.registered(s, "eng", "srt")
 
 
 def test_the_primary_file_is_used_not_the_first():

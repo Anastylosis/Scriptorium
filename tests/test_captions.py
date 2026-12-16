@@ -16,10 +16,10 @@ def test_registered_matches_the_same_code():
     assert captions.registered(scene(("en", "srt")), "en")
 
 
-def test_registered_matches_an_equivalent_code():
-    # A hand-placed foo.eng.srt already covers English.
-    assert captions.registered(scene(("eng", "srt")), "en")
-    assert captions.registered(scene(("en", "srt")), "eng")
+def test_registered_is_literal_about_the_code():
+    # Stash files foo.en.srt under "en", not under the listed "eng".
+    assert not captions.registered(scene(("eng", "srt")), "en")
+    assert not captions.registered(scene(("en", "srt")), "eng")
 
 
 def test_registered_does_not_match_another_language():

@@ -26,14 +26,20 @@ def _entries(scene):
 
 
 def registered(scene, lang, ext="srt") -> bool:
-    """Stash already lists a caption for this language and extension."""
+    """The library already lists a caption under this exact code and extension.
+
+    Literal on purpose: Stash and Cove key a caption on the suffix as written,
+    so a listed `eng` does not register the `foo.en.srt` we write, and calling
+    it registered would skip the rescan that attaches it. Equivalent spellings
+    are only for `existing_file`, which decides what is already covered.
+    """
     for cap in _entries(scene):
         if (cap.get("caption_type") or "").lower() != ext:
             continue
         code = cap.get("language_code")
         if code == UNKNOWN or not code:
             continue
-        if langs.equivalent(code, lang):
+        if code == lang:
             return True
     return False
 

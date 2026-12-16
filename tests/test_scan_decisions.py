@@ -212,3 +212,28 @@ def test_the_note_from_poll_now_clears_once_the_poll_has_run(monkeypatch):
     monkeypatch.setattr(w, "process_scene", lambda s: outcomes.Scene())
     w.run()
     assert store.snapshot()["poll_note"] is None
+
+
+def test_a_caption_listed_under_another_spelling_still_needs_the_scan(tmp_path):
+    # Stash lists eng/srt, so foo.en.srt is a new (language, extension) pair:
+    # only a scan attaches it.
+    (tmp_path / "clip.mp4").write_bytes(b"")
+
+    class Models:
+        def detect_language(self, path, duration):
+            return "en", 1.0
+
+        def transcribe(self, path, language, task="transcribe", model=None,
+                       on_progress=None):
+            return [(1.0, 3.0, "hi")], None
+
+    w = Worker(config.from_env({}), status.Store(), client=object())
+    w.models = Models()
+    w.library.plan = tags.Plan(requests={"t": tags.RequestTag("t", "subs:en", "en")})
+    scene = {"id": "1", "files": [{"path": str(tmp_path / "clip.mp4"),
+                                   "duration": 60.0}],
+             "tags": [{"id": "t"}],
+             "captions": [{"language_code": "eng", "caption_type": "srt"}]}
+    result = w.process_scene(scene)
+    assert (tmp_path / "clip.en.srt").exists()
+    assert result.needs_scan

@@ -96,7 +96,11 @@ These cause silent failures, not errors:
   `langs.is_caption_suffix`.
 - `.srt` and `.vtt` only. A caption with no language suffix is filed as `"00"`
   and must never compare equal to a real code.
-- `metadataScan` is only needed for a **new** (language, extension) pair.
+- `metadataScan` is only needed for a **new** (language, extension) pair, and
+  Stash keys a caption on the **literal** suffix: a listed `eng/srt` does not
+  register our `foo.en.srt`. `captions.registered` is therefore exact, while
+  `existing_file` keeps the equivalence for "already covered". Cove stores the
+  literal `languageCode` too.
 - A caption attaches only when a scan **walks the subtitle file itself**.
   `task_scan.go` rejects `.srt`/`.vtt` in the scan filter and calls
   `AssociateCaptions` from that rejection branch; `scene.ScanHandler` only
@@ -211,7 +215,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 
 ## Testing
 
-661 tests, ~7s, no network or model downloads. Audio tests synthesise real
+662 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing
