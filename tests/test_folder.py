@@ -7,6 +7,7 @@ real ledger file — because every hazard here is a filesystem one.
 import json
 import os
 import time
+from pathlib import Path
 
 import pytest
 
@@ -863,3 +864,22 @@ def test_an_unwatched_extension_beside_the_video_is_no_rival(tmp_path, monkeypat
                       WATCH_EXTENSIONS="mp4")
     assert _results(w)["clip.mp4"].action == outcomes.WRITTEN
     assert (tmp_path / "clip.en.srt").exists()
+
+
+def test_a_read_only_directory_is_not_ledgered_failed(tmp_path, monkeypatch):
+    from scriptorium import worker as worker_mod
+    video(tmp_path / "a" / "x.mkv")
+    video(tmp_path / "b" / "y.mkv")
+    real = worker_mod.os.access
+    shut = [True]
+    monkeypatch.setattr(
+        worker_mod.os, "access",
+        lambda p, mode: False if shut[0] and Path(p) == tmp_path / "a" else real(p, mode))
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en", RUN_ONCE="1")
+    assert w.run() == 0
+    assert (tmp_path / "b" / "y.en.srt").exists()
+    assert str(tmp_path / "a" / "x.mkv") not in w.library.ledger.entries
+    shut[0] = False
+    assert [os.path.basename(s["id"]) for s in w.library.poll()] == ["x.mkv"]
+    assert w.run() == 0
+    assert (tmp_path / "a" / "x.en.srt").exists()

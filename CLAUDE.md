@@ -178,7 +178,9 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   covered by an equivalent spelling (`_covered_by`, shared with `produce`).
   `Unwritable` blocks only when no other queued scene's directory is writable
   (`_writable_elsewhere`); otherwise that scene is failed and the queue goes
-  on, so one read-only folder cannot starve the rest.
+  on, so one read-only folder cannot starve the rest. Folder mode does not
+  ledger that failure (`Scene.unwritable`): the mount is fixed outside the
+  ledger, and a recorded `failed` would bury the video afterwards.
 - A path that is not visible is tagged failed only while **another scene from
   the same poll is visible right now**; otherwise nothing is tagged and the
   poll stops (a wrong `PATH_TO` or dropped mount used to fail the whole queue).
@@ -270,7 +272,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-781 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+782 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

@@ -402,6 +402,10 @@ class FolderLibrary:
         # forgotten by pruning if it is really gone.
         if result.invisible:
             return
+        # A read-only directory is fixed outside the ledger; recorded failed,
+        # the video would stay buried once it is writable again.
+        if result.unwritable:
+            return
         # The stat taken when the job was queued, not a fresh one: a file
         # that changed while we were transcribing it has not been done.
         wrote = [str(p) for p in result.wrote if Path(p).exists()]

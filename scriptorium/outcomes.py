@@ -54,6 +54,8 @@ class Scene(NamedTuple):
     # The file was not there to open, which says as much about the mount as
     # about the scene; the loop decides which.
     invisible: bool = False
+    # Failed because its directory is read-only, which a mount fix undoes.
+    unwritable: bool = False
 
     @property
     def ok(self) -> bool:
@@ -88,6 +90,10 @@ class Scene(NamedTuple):
 
 def failed(reason: str) -> Scene:
     return Scene(fatal=reason)
+
+
+def unwritable(reason: str) -> Scene:
+    return Scene(fatal=reason, unwritable=True)
 
 
 def not_visible(path) -> Scene:

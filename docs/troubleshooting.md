@@ -118,7 +118,9 @@ A folder that is not writable (`... is not writable by this container`) is
 told apart by its neighbours. If no queued scene sits in a writable folder,
 the whole poll stops the same way, with nothing tagged. If others do, only the
 scenes in the read-only folder are tagged `subs:failed` and the rest carry on;
-once the mount is fixed, re-add the request tag. Check the mount is not
+once the mount is fixed, re-add the request tag. In folder mode nothing is
+recorded for them, so they are offered again on every poll and succeed once the
+folder is writable. Check the mount is not
 read-only and that `PUID`/`PGID` may write to it. A scene whose subtitles
 already exist, or are covered by an equivalent spelling such as `.eng.srt`, and
 that would not be rewritten, is not held up by this.

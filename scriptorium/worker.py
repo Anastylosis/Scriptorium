@@ -671,7 +671,7 @@ class Worker:
                                   blind)
                         break
                     log.error("  FAILED: %s", e)
-                    result = outcomes.failed(str(e))
+                    result = outcomes.unwritable(str(e))
                 except outcomes.Blocked as e:
                     if self._written:
                         pending_scans.add(self.library.parent_of(scene))
