@@ -36,9 +36,9 @@ class Client:
         req = urllib.request.Request(f"{self.url}/graphql", data=payload, headers=headers)
         try:
             with OPENER.open(req, timeout=self.timeout) as resp:
-                body = json.loads(resp.read().decode())
+                body = json.loads(resp.read().decode(errors="replace"))
         except urllib.error.HTTPError as e:
-            raise StashError(f"Stash HTTP {e.code}: {e.read().decode()[:400]}") from None
+            raise StashError(f"Stash HTTP {e.code}: {e.read().decode(errors='replace')[:400]}") from None
         if body.get("errors"):
             raise StashError(f"Stash GraphQL error: {body['errors']}")
         return body["data"]
