@@ -446,3 +446,12 @@ def test_latin_text_splits_exactly_as_before():
     text = "word " * 17 + "word"
     assert len(text) == cols(text) == 89
     assert s._split_text(text) == [" ".join(["word"] * 9)] * 2
+
+
+@pytest.mark.parametrize("end", [10.0, 10.2])
+def test_a_collapsed_span_still_gives_readable_parts(end):
+    # Split parts sharing a zero or tiny span used to come out 0.05 s each.
+    out = s.clean([seg(10.0, end, SENTENCES)])
+    assert len(out) > 1
+    assert " ".join(texts(out)) == SENTENCES
+    assert min(e - st for st, e, _ in out) >= 0.5

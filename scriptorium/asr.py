@@ -129,11 +129,13 @@ def _split_segment(start, end, text):
     if len(pieces) < 2:
         return [(start, end, text)]
     span = min(end - start, 2 * _reading_seconds(text))
-    total, done, parts = sum(map(_cols, pieces)), 0, []
+    total, t, parts = sum(map(_cols, pieces)), start, []
     for piece in pieces:
-        parts.append((start + span * done / total,
-                      start + span * (done + _cols(piece)) / total, piece))
-        done += _cols(piece)
+        # A collapsed span would give 0 s pieces, which clean() then trims to
+        # 0.05 s each; every piece keeps the minimum a cue may have.
+        dur = max(span * _cols(piece) / total, MIN_CUE_SECONDS)
+        parts.append((t, t + dur, piece))
+        t += dur
     return parts
 
 
