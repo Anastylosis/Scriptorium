@@ -1047,6 +1047,30 @@ def test_a_video_replaced_again_while_held_is_transcribed_afresh(
     assert w.library.poll() == []
 
 
+def test_a_lost_ledger_does_not_hand_a_shared_name_to_the_first_sorting_video(
+        tmp_path, monkeypatch):
+    # clip.mp4 wrote clip.en.srt; clip.avi sorts first but only skipped it.
+    # With the ledger gone, claiming the file for clip.avi would let its next
+    # change delete or replace the mp4's transcript.
+    video(tmp_path / "clip.mp4")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Spoken("en", "from mp4")
+    _run_once(w)
+    avi = video(tmp_path / "clip.avi")
+    w.models = Spoken("en", "from avi")
+    _run_once(w)
+    w.library.ledger.path.unlink()
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Spoken("en", "again")
+    _run_once(w)
+    en = tmp_path / "clip.en.srt"
+    assert str(en) not in w.library.ledger.entries[str(avi)]["wrote"]
+    _change(avi)
+    w.models = Spoken("en", "avi two")
+    _run_once(w)
+    assert "from mp4" in en.read_text()
+
+
 def test_a_deleted_stale_subtitle_takes_its_sidecar_with_it(tmp_path, monkeypatch):
     path = video(tmp_path / "clip.mkv")
     w = folder_worker(tmp_path, monkeypatch, ANNOTATE_SIDECAR="1")

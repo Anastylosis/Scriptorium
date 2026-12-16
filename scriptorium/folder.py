@@ -459,9 +459,18 @@ class FolderLibrary:
                 if (dest.exists() and str(dest) not in claimed
                         and not self.owned_elsewhere(scene, dest)
                         and subtitles.looks_generated(dest)
-                        and subtitles.stem_rival(path, self.rivals(path)) is None):
+                        and not self._same_stem(path)):
                     found.append(str(dest))
         return found
+
+    def _same_stem(self, path):
+        """Whether another video shares this one's subtitle names. Any such
+        video, not only an earlier-sorting one: a file nobody's ledger entry
+        claims could be either's, and the first-sorting claimant is no more
+        likely to be its author."""
+        stem = path.with_suffix("").name
+        return any(p != path and p.with_suffix("").name == stem
+                   for p in self.rivals(path))
 
     def flush(self, pending):
         # Nothing to tell: the player reads the folder we just wrote into.
