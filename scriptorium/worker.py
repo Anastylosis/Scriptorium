@@ -247,7 +247,7 @@ class Worker:
         result = outcomes.Scene(targets=produced,
                                 wrote=tuple(sorted(self._written)), src=src)
         if result.ok:
-            self._drop_unreplaced_stale()
+            self._drop_unreplaced_stale(local, scene)
         log.info("  %s", result.summary())
         return result
 
@@ -266,7 +266,7 @@ class Worker:
                for lang in langs_):
             self.models.get(name)
 
-    def _drop_unreplaced_stale(self):
+    def _drop_unreplaced_stale(self, local, scene):
         """Remove our subtitles for the old video that nothing rewrote: the
         language is no longer produced, and the ledger would otherwise lose
         track of a file describing content that is gone."""
@@ -274,6 +274,12 @@ class Worker:
             return
         for path in sorted(self._stale - self._written):
             if not subtitles.looks_generated(path):
+                continue
+            # A same-stem sibling may have rewritten this name since: it is
+            # then the sibling's current subtitle, not the old video's.
+            if (self.library.owned_elsewhere(scene, path)
+                    or subtitles.stem_rival(local, self.library.rivals(local))):
+                log.info("  keeping %s: another video owns that name", path.name)
                 continue
             try:
                 path.unlink()

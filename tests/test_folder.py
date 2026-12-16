@@ -959,3 +959,31 @@ def test_a_salvaged_transcript_of_a_held_scene_is_tracked(tmp_path, monkeypatch)
     w.run()
     assert sorted(w.library.ledger.entries[str(path)]["wrote"]) == [
         str(tmp_path / "clip.de.srt"), str(en)]
+
+
+# -- a stale name another video owns --------------------------------------
+
+def test_a_stale_subtitle_a_sibling_now_owns_is_not_deleted(tmp_path, monkeypatch):
+    # clip.mkv wrote clip.en.srt; clip.avi (which sorts first) then rewrote
+    # it under if-ours. When clip.mkv changes and no longer asks for English,
+    # that file is clip.avi's current subtitle, not clip.mkv's old one.
+    mkv = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en",
+                      REGENERATE="if-ours", RUN_ONCE="1")
+    w.models = Spoken("en", "from mkv")
+    w.run()
+    en = tmp_path / "clip.en.srt"
+    avi = video(tmp_path / "clip.avi")
+    w.models = Spoken("en", "from avi")
+    w.run()
+    assert "from avi" in en.read_text()
+    assert str(en) in w.library.ledger.entries[str(avi)]["wrote"]
+    (tmp_path / "clip.es.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nhola\n")
+    _change(mkv)
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="es",
+                      REGENERATE="if-ours", RUN_ONCE="1")
+    w.models = Spoken("en", "x")
+    w.run()
+    assert "from avi" in en.read_text()
+    assert str(en) not in w.library.ledger.entries[str(mkv)]["wrote"]
+    assert str(en) not in w.library.ledger.entries[str(mkv)]["stale"]

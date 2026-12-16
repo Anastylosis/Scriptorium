@@ -388,6 +388,12 @@ class FolderLibrary:
     def targets_for(self, scene):
         return list(scene.get("targets") or [])
 
+    def owned_elsewhere(self, scene, path):
+        mine = scene["files"][0]["path"]
+        return any(k != mine and str(path) in (e.get("wrote") or [])
+                   + (e.get("stale") or [])
+                   for k, e in self.ledger.entries.items())
+
     @staticmethod
     def parent_of(scene):
         return str(Path(scene["files"][0]["path"]).parent)
@@ -415,7 +421,8 @@ class FolderLibrary:
         # a later retry would find them "existing" and call the file done.
         stale = [str(p) for p in scene.get("stale") or ()
                  if Path(p).exists() and str(p) not in wrote
-                 and subtitles.looks_generated(p)]
+                 and subtitles.looks_generated(p)
+                 and not self.owned_elsewhere(scene, p)]
         # The same video asked for more: what the earlier run wrote is still
         # ours to track, or deleting it would no longer re-open the file.
         before = self.ledger.entries.get(str(path)) or {}
@@ -441,13 +448,12 @@ class FolderLibrary:
             wanted.add(result.src)
         # A stale file is the old video's: it stays stale until rewritten.
         claimed = {str(p) for p in scene.get("stale") or ()}
-        claimed |= {p for k, e in self.ledger.entries.items() if k != str(path)
-                   for p in (e.get("wrote") or []) + (e.get("stale") or [])}
         found = []
         for lang in sorted(wanted):
             for fmt in self.cfg.output.formats:
                 dest = subtitles.dest_for(path, lang, fmt)
                 if (dest.exists() and str(dest) not in claimed
+                        and not self.owned_elsewhere(scene, dest)
                         and subtitles.looks_generated(dest)
                         and subtitles.stem_rival(path, self.rivals(path)) is None):
                     found.append(str(dest))

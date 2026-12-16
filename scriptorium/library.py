@@ -12,6 +12,8 @@ A library answers:
     to_local(scene)    the path this container can open
     rivals(local)      the other videos asking for a subtitle beside this one
     targets_for(scene) the languages that scene is asking for
+    owned_elsewhere(scene, path)
+                       whether another video's record claims this file
     parent_of(scene)   the key rescans are batched under: the directory as
                        the library names it, or for Cove the video itself
     finish(scene, r)   record the outcome so it is not offered again
@@ -113,6 +115,9 @@ class TaggedLibrary:
             if req is not None and req.lang not in wanted:
                 wanted.append(req.lang)
         return wanted
+
+    def owned_elsewhere(self, scene, path):
+        return False
 
     def blind_hint(self, local):
         stash = self.cfg.stash
