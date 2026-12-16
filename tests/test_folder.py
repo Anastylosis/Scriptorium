@@ -1355,3 +1355,26 @@ def test_a_malformed_pending_record_drops_only_itself(tmp_path):
     ledger = Ledger(led).load()
     assert ledger.entries == {"/m/a.mkv": done}
     assert ledger.pending == {"/m/b.mkv": rec}
+
+
+@pytest.mark.parametrize("fault", ["raises", "unsure"])
+def test_a_retry_that_fails_early_still_records_the_held_files(
+        tmp_path, monkeypatch, fault):
+    # A retry failing before it wrote anything was ledgered from its own
+    # result alone, dropping the salvaged transcript the held attempt left;
+    # a replaced video then had it translated as current.
+    path, w, clock = _held_es(tmp_path, monkeypatch, MIN_LANG_CONFIDENCE="0.5")
+    clock[0] += 4000
+
+    class Failing(Spoken):
+        def detect_language(self, path, duration):
+            if fault == "raises":
+                raise RuntimeError("decoder fell over")
+            return "es", 0.1
+    w.models = Failing("es", "x")
+    w.run()
+    entry = w.library.ledger.entries[str(path)]
+    assert entry["result"] == "failed"
+    assert entry["wrote"] == [str(tmp_path / "clip.es.srt")]
+    _change(path)
+    _redone_from_the_new_video(tmp_path, w, path)

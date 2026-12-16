@@ -520,9 +520,10 @@ class FolderLibrary:
             return
         # The stat taken when the job was queued, not a fresh one: a file
         # that changed while we were transcribing it has not been done.
-        # result.wrote includes what earlier unfinished attempts wrote
-        # (`held`), so the pending record is folded in here.
+        # The pending record too: a result that failed before the work began
+        # carries none of what earlier attempts wrote.
         wrote = [str(p) for p in result.wrote if Path(p).exists()]
+        wrote += [str(p) for p in self.held(scene) if str(p) not in wrote]
         wrote += [p for p in self._ours_on_disk(path, scene, result)
                   if p not in wrote]
         # Old subtitles the redo did not get to replace stay on the entry, or
