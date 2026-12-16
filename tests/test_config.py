@@ -144,6 +144,13 @@ def test_an_unknown_tag_discovery_is_a_clear_error():
         config.from_env({"TAG_DISCOVERY": "maybe"})
 
 
+@pytest.mark.parametrize("value", ["0", "-5"])
+def test_a_poll_interval_below_one_second_is_refused(value):
+    # Zero made the queue loop spin, querying Stash as fast as it could.
+    with pytest.raises(config.ConfigError, match="POLL_SECONDS"):
+        config.from_env({"POLL_SECONDS": value})
+
+
 @pytest.mark.parametrize("raw", ["0", "-5"])
 def test_a_batch_below_one_is_refused(raw):
     with pytest.raises(config.ConfigError, match="OLLAMA_BATCH"):

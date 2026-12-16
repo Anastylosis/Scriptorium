@@ -13,7 +13,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 |---|---|---|
 | `DRY_RUN` | `0` | Log what would be written, change nothing, leave tags alone |
 | `RUN_ONCE` | `0` | Drain the queue and exit, for cron-style use |
-| `POLL_SECONDS` | `120` | Queue poll interval |
+| `POLL_SECONDS` | `120` | Queue poll interval, in seconds (at least 1) |
 | `REGENERATE` | `never` | `never`, `if-ours`, `always` — see [Regenerating](generated-subtitles.md#regenerating) |
 | `OVERWRITE` | `0` | Older spelling; `1` means `REGENERATE=always`. Ignored when `REGENERATE` is set |
 | `MIN_LANG_CONFIDENCE` | `0` | A number from 0 to 1. A scene whose detected language scores below it ends as failed instead of being transcribed. `0` is off. See [How it works](how-it-works.md#routing) |

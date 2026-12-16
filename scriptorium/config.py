@@ -59,6 +59,14 @@ def _batch(env):
     return n
 
 
+def _poll_seconds(env):
+    # 0 is a busy loop of Stash queries, not a faster poll.
+    n = _int(env, "POLL_SECONDS", 120)
+    if n < 1:
+        raise ConfigError(f"POLL_SECONDS must be at least 1, got {n}")
+    return n
+
+
 def _retry_transient(env):
     n = _int(env, "RETRY_TRANSIENT", 5)
     if n < 0:
@@ -408,7 +416,7 @@ def _build(env) -> Config:
             formats=[f.lower() for f in _list(env, "OUTPUT_FORMATS", ["srt"])],
         ),
         run=RunCfg(
-            poll_seconds=_int(env, "POLL_SECONDS", 120),
+            poll_seconds=_poll_seconds(env),
             run_once=_bool(env, "RUN_ONCE", False),
             dry_run=_bool(env, "DRY_RUN", False),
             regenerate=_regenerate(env),

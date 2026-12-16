@@ -51,7 +51,7 @@ def written():
 
 
 def worker(client, env=None):
-    w = Worker(config.from_env({"POLL_SECONDS": "0", **(env or {})}),
+    w = Worker(config.from_env({"POLL_SECONDS": "1", **(env or {})}),
                status.Store(), client=client)
     w.library.done_id, w.library.failed_id = "d", "f"
     w.library.plan = tags.Plan(requests={"t": tags.RequestTag("t", "subs:en", "en")},
