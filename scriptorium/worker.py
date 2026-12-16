@@ -542,9 +542,16 @@ class Worker:
             log.info("  wrote %s (%d cues)", dest.name, len(cues))
             self.store.add_completed(f"{dest.name} — {len(cues)} cues")
             if cfg.annotate.sidecar:
-                subtitles.write_text(prov.as_json(cues=len(cues),
-                                                  media=str(local)),
-                                     subtitles.sidecar_for(dest))
+                # Optional, and the subtitle has landed: a sidecar that cannot
+                # be written (a filename that is not valid UTF-8 cannot be
+                # encoded into it) must not fail the target.
+                try:
+                    subtitles.write_text(prov.as_json(cues=len(cues),
+                                                      media=str(local)),
+                                         subtitles.sidecar_for(dest))
+                except Exception as e:
+                    log.warning("  could not write the sidecar for %s: %s",
+                                dest.name, e)
         return wrote
 
     def provenance(self, src, dst, mt_model=""):

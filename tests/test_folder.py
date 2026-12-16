@@ -1486,3 +1486,23 @@ def test_a_redo_killed_at_its_write_is_redone_after_a_restart(
     w.models = Spoken("en", "dos")
     _run_once(w)
     assert "dos" in (tmp_path / "clip.en.srt").read_text()
+
+
+def test_a_sidecar_that_cannot_be_written_does_not_fail_the_subtitle(
+        tmp_path, monkeypatch):
+    # A filename that is not valid UTF-8 is embedded in the sidecar, which
+    # then cannot be encoded: the subtitle had landed but the target failed.
+    from scriptorium import subtitles as subs_mod
+    video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en",
+                      ANNOTATE_SIDECAR="true")
+    real = subs_mod.write_text
+
+    def write(text, dest):
+        if str(dest).endswith(subs_mod.SIDECAR_SUFFIX):
+            raise UnicodeEncodeError("utf-8", "\udce9", 0, 1, "surrogate")
+        return real(text, dest)
+    monkeypatch.setattr(subs_mod, "write_text", write)
+    result = w.process_scene(w.library.poll()[0])
+    assert [t.action for t in result.targets] == [outcomes.WRITTEN]
+    assert (tmp_path / "clip.en.srt").exists()
