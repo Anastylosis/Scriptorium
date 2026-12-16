@@ -301,12 +301,17 @@ class Worker:
                 continue
             try:
                 path.unlink()
-                subtitles.sidecar_for(path).unlink(missing_ok=True)
             except OSError as e:
                 log.warning("  could not remove outdated %s: %s", path.name, e)
-            else:
-                log.info("  removed %s: it described the video before it changed",
-                         path.name)
+                continue
+            log.info("  removed %s: it described the video before it changed",
+                     path.name)
+            side = subtitles.sidecar_for(path)
+            try:
+                side.unlink(missing_ok=True)
+            except OSError as e:
+                log.warning("  removed %s but not its sidecar %s: %s",
+                            path.name, side.name, e)
 
     def _require_writable(self, local, scene, wanted):
         """Stop before the transcription, not after it: a destination nobody

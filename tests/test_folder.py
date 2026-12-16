@@ -1084,3 +1084,27 @@ def test_a_deleted_stale_subtitle_takes_its_sidecar_with_it(tmp_path, monkeypatc
     _run_once(w)
     assert not es.exists() and not side.exists()
     assert (tmp_path / "clip.en.srt.scriptorium.json").exists()
+
+
+def test_a_sidecar_that_will_not_go_is_named_in_the_warning(
+        tmp_path, monkeypatch, caplog):
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, ANNOTATE_SIDECAR="1")
+    w.models = Spoken("es", "hola")
+    _run_once(w)
+    es = tmp_path / "clip.es.srt"
+    side = Path(str(es) + ".scriptorium.json")
+    _change(path)
+    w.models = Spoken("en", "hello")
+    real = Path.unlink
+
+    def unlink(self, missing_ok=False):
+        if self == side:
+            raise PermissionError("denied")
+        return real(self, missing_ok=missing_ok)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    with caplog.at_level("INFO"):
+        _run_once(w)
+    assert not es.exists() and side.exists()
+    assert "could not remove outdated clip.es.srt" not in caplog.text
+    assert "removed clip.es.srt but not its sidecar clip.es.srt.scriptorium.json" in caplog.text
