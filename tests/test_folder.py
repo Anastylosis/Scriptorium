@@ -258,7 +258,12 @@ def test_a_ledger_of_the_wrong_shape_is_ignored_like_a_corrupt_one(
 
 
 @pytest.mark.parametrize("bad", [{"mtime": "soon"}, {"mtime": None},
-                                 {"mtime": 1.0, "requested": "en"}])
+                                 {"mtime": 1.0, "requested": "en"},
+                                 {"mtime": 1.0, "wrote": [1]},
+                                 {"mtime": 1.0, "requested": [["en"]]},
+                                 {"mtime": 1.0, "stale": [None]},
+                                 {"mtime": float("nan")},
+                                 {"mtime": float("inf")}])
 def test_a_malformed_entry_is_dropped_and_the_poll_survives(tmp_path, bad):
     # int() on a bad mtime used to raise inside poll(), on every poll, for
     # the life of the ledger.

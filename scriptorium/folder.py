@@ -24,6 +24,7 @@ more — deleting it costs a re-detection, never a subtitle.
 import glob
 import json
 import logging
+import math
 import os
 import secrets
 import time
@@ -102,10 +103,15 @@ def ignored_stash_settings(cfg):
 
 
 def _well_formed(entry):
+    # NaN and infinity pass isinstance but make int(mtime) raise in handled().
+    # Checked here, not where they are used: a bad entry must not break every poll.
     mtime = entry.get("mtime")
-    return (isinstance(mtime, (int, float)) and not isinstance(mtime, bool)
-            and isinstance(entry.get("requested", []), list)
-            and isinstance(entry.get("wrote", []), list))
+    if not (isinstance(mtime, (int, float)) and not isinstance(mtime, bool)
+            and math.isfinite(mtime)):
+        return False
+    return all(isinstance(entry.get(k, []), list)
+               and all(isinstance(x, str) for x in entry.get(k, []))
+               for k in ("requested", "wrote", "stale"))
 
 
 class Ledger:
