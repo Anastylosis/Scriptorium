@@ -42,6 +42,9 @@ CUE_GAP_SECONDS = 0.04
 # character is two: 84 of them would be 168 columns of screen. Without word
 # timings a split is timed by length.
 MAX_CUE_CHARS = 84
+# What segments that share a start may merge into: two screens of text, since
+# one past that is an unreadable block however long it is shown.
+MAX_MERGED_COLS = 2 * MAX_CUE_CHARS
 SENTENCE_END = ".?!…。？！"
 CLOSERS = "\"'”’)»」』"
 # A boundary is punctuation followed by a space or the end; CJK marks need no
@@ -256,11 +259,18 @@ def clean(segments, on_progress=None, words=False):
                     if start - CUE_GAP_SECONDS < p_start + 0.05:
                         # No room left to show the previous cue: it starts
                         # with this one, and a sliver over it would overlap.
-                        out.pop()
-                        start, cue_text = p_start, _join(p_text, cue_text)
-                        # The segment may have started before the cue it
-                        # joins, so its end can fall before the new start.
-                        end = max(end, start + MIN_CUE_SECONDS)
+                        joined = _join(p_text, cue_text)
+                        if _cols(joined) <= MAX_MERGED_COLS:
+                            out.pop()
+                            start, cue_text = p_start, joined
+                            # The segment may have started before the cue it
+                            # joins, so its end can fall before the new start.
+                            end = max(end, start + MIN_CUE_SECONDS)
+                        else:
+                            # Too much for one screen: it follows the previous
+                            # cue instead of piling onto it.
+                            start = p_end + CUE_GAP_SECONDS
+                            end = max(end, start + _reading_limit(cue_text))
                     else:
                         out[-1] = (p_start, start - CUE_GAP_SECONDS, p_text)
             out.append((start, end, cue_text))

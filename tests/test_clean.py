@@ -535,3 +535,45 @@ def test_merged_thai_pieces_gain_no_space(end):
     text = "สวัสดีครับวันนี้อากาศดีมากเลยนะครับผมอยากไปเที่ยวทะเล" * 4
     out = s.clean([seg(0.0, end, text)])
     assert "".join(texts(out)) == text
+
+
+def same_start_run(n, start=5.0, text="the quick brown fox jumps over a lazy dog"):
+    return [seg(start, start + 0.5, f"{text} {i}") for i in range(n)]
+
+
+def assert_sane(cues):
+    assert all(e > st for st, e, _ in cues)
+    assert all(a[0] <= b[0] and a[1] <= b[0] for a, b in pairwise(cues))
+
+
+@pytest.mark.parametrize("words", [False, True])
+def test_segments_sharing_a_start_do_not_merge_into_one_enormous_cue(words):
+    segments = same_start_run(30)
+    out = s.clean(segments, words=words)
+    assert_sane(out)
+    assert max(s._cols(t) for _, _, t in out) <= 2 * s.MAX_CUE_CHARS
+    assert " ".join(texts(out)).split() == " ".join(
+        g.text for g in segments).split()
+
+
+def test_a_segment_after_a_capped_run_is_neither_lost_nor_overlapped():
+    segments = same_start_run(30) + [seg(5.5, 8.0, "and then it ended.")]
+    out = s.clean(segments)
+    assert_sane(out)
+    assert " ".join(texts(out)).split() == " ".join(
+        g.text for g in segments).split()
+    assert max(s._cols(t) for _, _, t in out) <= 2 * s.MAX_CUE_CHARS
+
+
+def test_a_run_of_wide_segments_sharing_a_start_is_capped_in_columns():
+    segments = [seg(1.0, 1.0, "今日はいい天気ですね" * 2 + str(i)) for i in range(20)]
+    out = s.clean(segments)
+    assert_sane(out)
+    assert max(s._cols(t) for _, _, t in out) <= 2 * s.MAX_CUE_CHARS
+    assert "".join(texts(out)).replace(" ", "") == "".join(
+        g.text for g in segments)
+
+
+def test_short_same_start_segments_still_merge_as_before():
+    out = s.clean([seg(1.0, 1.0, "A"), seg(1.0, 1.02, "B"), seg(1.0, 4.0, "C")])
+    assert texts(out) == ["A B C"]
