@@ -6,6 +6,7 @@ import urllib.error
 import pytest
 
 from scriptorium import config
+from scriptorium.opener import OPENER
 from scriptorium.translate import Ollama, TranslateError, is_transient
 
 CUES = [(0.0, 1.0, "one"), (1.0, 2.0, "two"), (2.0, 3.0, "three")]
@@ -224,7 +225,7 @@ def wire(monkeypatch, reply):
         r = reply(req) if callable(reply) else reply
         return FakeResp(r)
 
-    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    monkeypatch.setattr(OPENER, "open", urlopen)
     return sent
 
 
@@ -324,7 +325,7 @@ def test_openai_ready_false_when_unreachable(monkeypatch):
     def boom(req, timeout=None):
         raise urllib.error.URLError("refused")
 
-    monkeypatch.setattr("urllib.request.urlopen", boom)
+    monkeypatch.setattr(OPENER, "open", boom)
     assert client_for(**OPENAI).ready() is False
 
 
@@ -332,7 +333,7 @@ def test_api_key_never_reaches_logs_or_errors(monkeypatch, caplog):
     def boom(req, timeout=None):
         raise urllib.error.URLError(f"failed with {req.get_header('Authorization')}")
 
-    monkeypatch.setattr("urllib.request.urlopen", boom)
+    monkeypatch.setattr(OPENER, "open", boom)
     c = client_for(**OPENAI, LLM_API_KEY="sk-secret")
     with caplog.at_level(logging.DEBUG):
         assert c.ready() is False

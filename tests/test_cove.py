@@ -11,6 +11,7 @@ import pytest
 from scriptorium import captions, config, cove, outcomes, status
 from scriptorium.cove import Client, CoveError
 from scriptorium.library import CoveLibrary, open_library, scene_from_video
+from scriptorium.opener import OPENER
 from scriptorium.worker import Worker
 
 EN, DONE, FAILED = 1, 2, 3
@@ -189,7 +190,7 @@ def capture(monkeypatch, reply=b"{}", error=None):
         if error:
             raise error
         return Response(reply)
-    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    monkeypatch.setattr(OPENER, "open", urlopen)
     return seen
 
 

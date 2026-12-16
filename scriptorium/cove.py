@@ -14,6 +14,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .opener import OPENER
+
 log = logging.getLogger(__name__)
 
 TESTED_VERSION = "1.8.0"
@@ -48,7 +50,7 @@ class Client:
         req = urllib.request.Request(self.url + path, data=data,
                                      headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with OPENER.open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as e:
             detail = self._redact(e.read().decode(errors="replace")[:400])

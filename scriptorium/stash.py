@@ -5,6 +5,8 @@ import logging
 import urllib.error
 import urllib.request
 
+from .opener import OPENER
+
 log = logging.getLogger(__name__)
 
 SCENE_FIELDS = "id title files { path duration } tags { id name }"
@@ -33,7 +35,7 @@ class Client:
             headers["ApiKey"] = self.api_key
         req = urllib.request.Request(f"{self.url}/graphql", data=payload, headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with OPENER.open(req, timeout=self.timeout) as resp:
                 body = json.loads(resp.read().decode())
         except urllib.error.HTTPError as e:
             raise StashError(f"Stash HTTP {e.code}: {e.read().decode()[:400]}") from None

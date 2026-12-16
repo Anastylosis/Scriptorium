@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 
 from .langs import name_of
+from .opener import OPENER
 
 log = logging.getLogger(__name__)
 
@@ -85,7 +86,7 @@ class Ollama:
 
     def _open(self, url, body=None, timeout=1800):
         try:
-            return urllib.request.urlopen(self._request(url, body), timeout=timeout)
+            return OPENER.open(self._request(url, body), timeout=timeout)
         except Exception as e:
             key = self.cfg.api_key
             if key and key in str(e):
