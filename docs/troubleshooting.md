@@ -63,6 +63,14 @@ mode, an extension not in `WATCH_EXTENSIONS`) does not block `clip.mp4`.
 Authentication is on. Generate an API key in Settings → Security and set
 `STASH_API_KEY`.
 
+## `HTTP 301` from Stash, Cove or the LLM server
+
+The worker does not follow a redirect to another host or port, because urllib
+would send the API key or token along to that address. The request fails and
+the error shows the 3xx status. Set the URL to the address that answers
+directly (the one the redirect points to). A redirect that stays on the same
+host and port is followed.
+
 ## `Cove refused COVE_API_TOKEN` or `blank file paths`
 
 The first means Cove answered 401 or 403: the token was mistyped or revoked.
@@ -112,8 +120,8 @@ the whole poll stops the same way, with nothing tagged. If others do, only the
 scenes in the read-only folder are tagged `subs:failed` and the rest carry on;
 once the mount is fixed, re-add the request tag. Check the mount is not
 read-only and that `PUID`/`PGID` may write to it. A scene whose subtitles
-already exist, or are covered by an equivalent spelling such as `.eng.srt`, is
-not held up by this.
+already exist, or are covered by an equivalent spelling such as `.eng.srt`, and
+that would not be rewritten, is not held up by this.
 
 ## `WATCH_DIRS and STASH_URL are both set`
 

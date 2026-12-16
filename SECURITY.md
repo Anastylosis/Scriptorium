@@ -11,6 +11,11 @@ environment variables. None is written to disk, logged, or shown on the status
 page or in `/json`; the Cove token is also scrubbed from any error text Cove
 sends back.
 
+Requests carrying these credentials are never followed to another host or
+port. A redirect that leaves the host is reported as the HTTP 3xx it is, so a
+misconfigured URL fails rather than handing the key to whatever it redirects to
+(see [troubleshooting](docs/troubleshooting.md#http-301-from-stash-cove-or-the-llm-server)).
+
 If you keep them in a compose file, remember that file is readable by anyone who
 can read your compose directory. Docker's `env_file`, or a secret manager if
 you have one, keeps it out of the file you are most likely to paste into a
@@ -50,7 +55,10 @@ worker.
 
 The worker writes subtitle files next to your videos, in the directory Stash
 reports for each scene. It never deletes or modifies a video, and it will not
-overwrite an existing subtitle unless you set `REGENERATE`.
+overwrite or delete an existing subtitle unless you set `REGENERATE`. One
+exception: in folder mode, a subtitle it wrote itself (carrying its marker) for
+a video that has since changed is rewritten, or removed if the new version no
+longer needs that language, whatever `REGENERATE` says.
 
 It runs as root inside the container so that it can write into media
 directories owned by arbitrary users, which is the same posture as the

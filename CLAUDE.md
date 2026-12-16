@@ -253,7 +253,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   under a new date); the salvage write replaces a stale source file.
   `_may_write` replaces a `stale` destination only if it carries our marker.
   `subtitles.write_text` is atomic and removes its `.part` file if interrupted.
-- `start_http()` runs before tag setup and the model pull: the page is up
+- `status.serve` runs before tag setup and the model pull: the page is up
   during a multi-gigabyte download.
 - `logsetup`'s ring buffer has its own lock: never log while holding the status
   lock. `History.load()` runs after `bootstrap()`, which creates `STATE_DIR` in
