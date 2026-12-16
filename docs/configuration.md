@@ -76,7 +76,7 @@ applies to [Cove mode](#cove-mode) too.
 | `PATH_FROM` | `/data` | Path prefix as Stash or Cove reports it |
 | `PATH_TO` | `/data` | The same directory as this container sees it |
 | `TAG_DISCOVERY` | `auto` | `true` accepts any `subs:<lang>` tag; `false` pins the list to `REQUEST_TAGS`; `auto` discovers unless `REQUEST_TAGS` was narrowed |
-| `REQUEST_TAGS` | `subs:en,subs:es,subs:auto` | Fixed request list. Setting it to anything but this default turns discovery off under `auto` |
+| `REQUEST_TAGS` | `subs:en,subs:es,subs:auto` | Fixed request list. Setting it to anything but this default turns discovery off under `auto`. A name missing at a poll is created then, so deleting one in Stash while the worker runs brings it back on the next poll; take the name out of `REQUEST_TAGS` to stop it |
 | `CREATE_TAGS` | `subs:en` | Tags made at startup; others are yours to create |
 | `IGNORE_TAGS` | unset | `subs:` tags to skip entirely |
 | `DONE_TAG` | `subs:done` | Replaces the request tag on success |
