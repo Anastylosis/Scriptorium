@@ -84,7 +84,8 @@ tuple; there is no Cue class.
   `never` the old content's subtitle would stay, forgotten by the ledger. One
   the redo did not replace stays in the entry's `stale` until it is rewritten
   (a failed redo), and is deleted when the scene succeeds without producing it
-  (the language is gone).
+  (the language is gone). Rerunning an unchanged video keeps the files the
+  earlier entry wrote, so a wider request never loses track of them.
 - `outcomes.Scene.wrote` exists because the ledger cannot rebuild what landed
   from the targets: the salvaged transcript is written under a language nobody
   asked for, by a target that then failed.
@@ -257,7 +258,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-746 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+747 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

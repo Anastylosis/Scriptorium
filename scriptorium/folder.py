@@ -394,6 +394,13 @@ class FolderLibrary:
         stale = [str(p) for p in scene.get("stale") or ()
                  if Path(p).exists() and str(p) not in wrote
                  and subtitles.looks_generated(p)]
+        # The same video asked for more: what the earlier run wrote is still
+        # ours to track, or deleting it would no longer re-open the file.
+        before = self.ledger.entries.get(str(path)) or {}
+        if (before.get("size") == scene["size"]
+                and int(before.get("mtime", -1)) == int(scene["mtime"])):
+            wrote += [p for p in before.get("wrote") or []
+                      if p not in wrote and p not in stale and Path(p).exists()]
         self.ledger.record(path, scene["size"], scene["mtime"],
                            self.targets_for(scene), result.ok,
                            wrote + stale, stale)

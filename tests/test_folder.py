@@ -755,6 +755,22 @@ def test_a_stale_salvage_that_is_not_a_target_is_replaced_under_if_ours(
         str(en), str(es)]
 
 
+def test_a_wider_request_keeps_what_was_written_for_the_narrower_one(
+        tmp_path, monkeypatch):
+    # The rerun only skipped the existing file, so the entry's `wrote` was
+    # replaced by nothing and deleting that subtitle no longer re-opened it.
+    video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    _run_once(w)
+    en = tmp_path / "clip.en.srt"
+    (tmp_path / "subs.auto").write_text("")
+    assert len(w.library.poll()) == 1
+    _run_once(w)
+    assert w.library.poll() == []
+    en.unlink()
+    assert len(w.library.poll()) == 1
+
+
 # -- two videos sharing a stem --------------------------------------------
 
 def _results(w):
