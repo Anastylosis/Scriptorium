@@ -409,7 +409,7 @@ def test_a_scrubbed_outage_is_still_transient(monkeypatch):
     def boom(req, timeout=None):
         raise urllib.error.URLError(f"refused {req.get_header('Authorization')}")
 
-    monkeypatch.setattr("urllib.request.urlopen", boom)
+    monkeypatch.setattr(OPENER, "open", boom)
     c = client_for(**OPENAI, LLM_API_KEY="sk-secret")
     with pytest.raises(TranslateError) as exc:
         c.chat("hi")
