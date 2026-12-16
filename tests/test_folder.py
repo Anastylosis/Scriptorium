@@ -1403,3 +1403,14 @@ def test_a_filename_that_is_not_utf8_still_saves_and_reloads(tmp_path):
     name = "/m/caf\udce9.mkv"           # how Python carries a Latin-1 byte
     ledger.record(name, 5, 100, ["en"], True, [])
     assert Ledger(led).load().entries[name]["result"] == "ok"
+
+
+@pytest.mark.parametrize("rec", [
+    {"mtime": 100, "size": 5, "stale": []},          # no wrote
+    {"mtime": 100, "size": 5, "wrote": []},          # no stale
+    {"mtime": 100, "wrote": [], "stale": []},        # no size
+])
+def test_a_pending_record_missing_a_field_is_dropped(tmp_path, rec):
+    led = tmp_path / "ledger.json"
+    led.write_text(json.dumps({"/m/a.mkv": {"pending": rec}}))
+    assert Ledger(led).load().pending == {}

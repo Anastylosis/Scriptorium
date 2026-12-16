@@ -121,7 +121,10 @@ def _well_formed(entry):
 
 
 def _pending_well_formed(rec):
+    # Every field note_written reads must be there, not just well-typed.
     return (isinstance(rec, dict) and _finite(rec.get("mtime"))
+            and isinstance(rec.get("size"), int)
+            and all(k in rec for k in ("wrote", "stale"))
             and _str_lists(rec, ("wrote", "stale")))
 
 
