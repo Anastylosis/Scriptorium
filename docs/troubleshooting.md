@@ -54,9 +54,10 @@ filename sorts first gets the subtitle; the other is refused with this reason
 Cove attach `clip.en.srt` to both videos, so the one file serves the pair.
 Rename one video if they really are different content.
 
-Only a video that is itself asking for subtitles counts. A `clip.mkv` that
-nothing requests (no `subs:` tag in Stash, no `subs.<lang>` marker in folder
-mode, an extension not in `WATCH_EXTENSIONS`) does not block `clip.mp4`.
+Only a video that is itself asking for subtitles counts. In Stash and Cove a
+`clip.mkv` with no `subs:` tag does not block `clip.mp4`. In folder mode every
+video with a watched extension is asking, marker or not (`WATCH_LANGS` applies
+to all of them), so only an extension outside `WATCH_EXTENSIONS` is no rival.
 
 One exception, for Stash and Cove: with `REGENERATE=if-ours` or `always`, a
 subtitle this tool wrote is not replaced while another video with the same

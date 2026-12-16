@@ -63,9 +63,10 @@ subs.es` in a finished directory re-opens every video in it — or when a
 subtitle it wrote is deleted. When the video itself changed, the subtitles the
 worker wrote for the old version (the ones carrying its marker) are redone
 whatever `REGENERATE` says; a hand-made one is left alone. One the redo could
-not replace is retried until it is, and one for a language the new video no
-longer produces (`auto`, and it now speaks another) is deleted, with its
-`.scriptorium.json` sidecar if there is one. A failure is
+not replace stays where it is, and is offered again only at a start-up with
+`WATCH_RETRY_FAILED=1`. One for a language the new video no longer produces
+(`auto`, and it now speaks another, or a request narrowed to other languages)
+is deleted, with its `.scriptorium.json` sidecar if there is one. A failure is
 remembered the way `subs:failed` is; `WATCH_RETRY_FAILED=1` retries it once per
 start-up rather than on every poll, and deleting the ledger costs a
 re-detection, never a subtitle. Entries for videos that are no longer there
