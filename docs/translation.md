@@ -74,8 +74,10 @@ detects this from the model name and switches to a line-oriented protocol
 automatically. Override with `TRANSLATE_MODE=json` or `TRANSLATE_MODE=lines` if
 you use a model whose name doesn't give it away.
 
-Subtitle lines are sent `OLLAMA_BATCH` (default 20) at a time. If line counts
-come back mismatched, the worker re-runs that batch one line at a time rather
+Subtitle lines are sent `OLLAMA_BATCH` (default 20) at a time. If the reply is not
+numbered 1 to n in order (a missing, merged or reordered line, or text between
+the lines; a preamble before line 1 and a reasoning model's `<think>` block
+are ignored), the worker re-runs that batch one line at a time rather
 than letting subtitle alignment drift — slower, but it can't silently shift
 your timings.
 

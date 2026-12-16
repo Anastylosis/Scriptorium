@@ -56,6 +56,39 @@ def test_line_count_mismatch_falls_back_to_one_request_per_line():
     assert [c[:2] for c in out] == [(0.0, 1.0), (1.0, 2.0), (2.0, 3.0)]
 
 
+def test_a_preamble_and_merged_lines_do_not_pass_as_aligned():
+    # Three lines for three cues, but only because the preamble is counted
+    # and two cues were merged: every cue after it would shift.
+    reply = "Sure, here you go:\n1. uno\n2. dos y tres"
+    client, calls = make([reply, "uno", "dos", "tres"], TRANSLATE_MODE="lines")
+    assert [c[2] for c in client.translate(CUES, "en", "es")] == ["uno", "dos", "tres"]
+    assert len(calls) == 4
+
+
+def test_numbers_out_of_order_fall_back_to_per_line():
+    client, calls = make(["1. uno\n3. tres\n2. dos", "uno", "dos", "tres"],
+                         TRANSLATE_MODE="lines")
+    assert [c[2] for c in client.translate(CUES, "en", "es")] == ["uno", "dos", "tres"]
+    assert len(calls) == 4
+
+
+def test_a_preamble_before_correct_numbering_is_ignored():
+    client, calls = make(["Sure:\n1. uno\n2. dos\n3. tres"], TRANSLATE_MODE="lines")
+    assert [c[2] for c in client.translate(CUES, "en", "es")] == ["uno", "dos", "tres"]
+    assert len(calls) == 1
+
+
+def test_a_think_block_is_not_part_of_a_batch_reply():
+    client, _ = make(["<think>1. hmm\n2. ok</think>\n1. uno\n2. dos\n3. tres"],
+                     TRANSLATE_MODE="lines")
+    assert [c[2] for c in client.translate(CUES, "en", "es")] == ["uno", "dos", "tres"]
+
+
+def test_a_single_reply_skips_think_and_preamble():
+    client, _ = make(["<think>\nlet me see\n</think>\nHere is the translation:\nuno\n"])
+    assert client._single("one", "en", "es", "English", "Spanish", 0) == "uno"
+
+
 def test_per_line_fallback_raises_when_a_line_fails():
     def boom(prompt):
         raise RuntimeError("model died")

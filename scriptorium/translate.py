@@ -46,6 +46,17 @@ def is_transient(exc) -> bool:
     return False
 
 
+_THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_NUMBERED = re.compile(r"^\s*(\d+)[.)]\s*(.*)$")
+
+
+def strip_think(reply: str) -> str:
+    """Drop a reasoning model's <think> block, which is not the translation.
+    A reply cut to its closing tag (the opener sat in the template) too."""
+    reply = _THINK.sub("", reply)
+    return re.split(r"</think>", reply, flags=re.IGNORECASE)[-1].strip()
+
+
 def resolve_mode(cfg) -> str:
     """Dedicated translation models will not emit structured JSON."""
     if cfg.mode != "auto":
@@ -206,7 +217,7 @@ class Ollama:
             + json.dumps({str(n): t for n, t in enumerate(texts)}, ensure_ascii=False)
         )
         try:
-            got = json.loads(self.chat(prompt, json_format=True))
+            got = json.loads(strip_think(self.chat(prompt, json_format=True)))
         except json.JSONDecodeError:
             got = None
         if not isinstance(got, dict):
@@ -233,21 +244,40 @@ class Ollama:
             f"with no commentary.\n\n"
             + "\n".join(f"{n + 1}. {t}" for n, t in enumerate(texts))
         )
-        reply = self.chat(prompt)
-        lines = []
-        for raw in reply.strip().splitlines():
-            raw = raw.strip()
-            if raw:
-                lines.append(re.sub(r"^\s*\d+[.)]\s*", "", raw))
-        if len(lines) == len(texts):
+        lines = self._numbered(strip_think(self.chat(prompt)), len(texts))
+        if lines is not None:
             return lines
 
-        # A count mismatch means alignment is lost, which would shift every
-        # later subtitle. Redo the batch one line at a time instead.
-        log.info("  batch at %d: got %d of %d lines, falling back to per-line",
-                 offset, len(lines), len(texts))
+        # Alignment is lost, which would shift every later subtitle. Redo the
+        # batch one line at a time instead.
+        log.info("  batch at %d: reply is not lines 1-%d, falling back to per-line",
+                 offset, len(texts))
         return [self._single(t, src, dst, src_name, dst_name, offset + n)
                 for n, t in enumerate(texts)]
+
+    @staticmethod
+    def _numbered(reply, n):
+        """The n translations if the reply numbers them 1..n in order, else None.
+
+        A count alone is not alignment: a preamble line plus two lines the
+        model merged also makes n. Unnumbered text before the first number is
+        a preamble and is ignored; anywhere after it, it is a wrapped or
+        merged line we cannot place.
+        """
+        out = []
+        for raw in reply.splitlines():
+            raw = raw.strip()
+            if not raw:
+                continue
+            m = _NUMBERED.match(raw)
+            if m is None:
+                if out:
+                    return None
+                continue
+            if int(m.group(1)) != len(out) + 1 or not m.group(2).strip():
+                return None
+            out.append(m.group(2).strip())
+        return out if len(out) == n else None
 
     def _single(self, text, src, dst, src_name, dst_name, at):
         prompt = (
@@ -256,9 +286,13 @@ class Ollama:
             f"translation, without commentary.\n\n{text}"
         )
         try:
-            lines = self.chat(prompt).strip().splitlines()
+            reply = strip_think(self.chat(prompt))
         except Exception as e:
             raise TranslateError(f"line at cue {at}: {e}") from e
-        if not lines or not lines[0].strip():
+        lines = [ln.strip() for ln in reply.splitlines() if ln.strip()]
+        # "Here is the translation:" is not the translation.
+        if len(lines) > 1 and lines[0].endswith((":", "：")):
+            lines = lines[1:]
+        if not lines:
             raise TranslateError(f"line at cue {at}: empty reply")
-        return lines[0].strip()
+        return lines[0]
