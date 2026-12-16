@@ -12,7 +12,7 @@ A library answers:
     to_local(scene)    the path this container can open
     rivals(local)      the other videos asking for a subtitle beside this one
     targets_for(scene) the languages that scene is asking for
-    sleeping_siblings(local)
+    sleeping_siblings(local, scene)
                        same-stem videos beside this one that are not asking
     owned_elsewhere(scene, path)
                        whether another video's record claims this file
@@ -126,17 +126,22 @@ class TaggedLibrary:
     def owned_elsewhere(self, scene, path):
         return False
 
-    def sleeping_siblings(self, local):
+    def sleeping_siblings(self, local, scene):
         """Same-stem videos beside `local` that are not asking right now.
 
         `rivals` only knows this poll's queue, so a sibling tagged and done
         earlier, or tagged in a later poll, is invisible to it. Its subtitle
-        is the file that name already holds."""
+        is the file that name already holds. The scene's own other files
+        (merged duplicates) share its subtitle and are not siblings."""
         try:
             names = os.listdir(local.parent)
         except OSError:
             return []
         asking = set(self._asking)
+        asking.update(self.mapper.to_local(f["path"])
+                      for f in scene.get("files") or () if f.get("path"))
+        asking.update(self.mapper.to_local(p)
+                      for p in scene.get("other_paths") or () if p)
         return [local.parent / n for n in sorted(names)
                 if Path(n).suffix.lower() in _VIDEO_SUFFIXES
                 and Path(n).with_suffix("").name == local.with_suffix("").name
@@ -267,6 +272,11 @@ def scene_from_video(video):
                  for t in tag_list],
         "captions": [],
     }
+    others = [f.get("path") for f in files if f is not primary and f.get("path")]
+    if others:
+        # Kept apart from `files` so files[0] stays the file Cove plays; the
+        # sibling check needs them to know they are this video's own.
+        scene["other_paths"] = others
     if primary is not None:
         scene["files"] = [{"path": primary.get("path") or "",
                            "duration": primary.get("duration")}]

@@ -126,7 +126,9 @@ These cause silent failures, not errors:
   same-stem video that is not asking sits beside it
   (`TaggedLibrary.sleeping_siblings`): it may be that sibling's transcript.
   Files this scene already wrote (an earlier target, or a held attempt) are
-  exempt, or its own output would read as a sibling's.
+  exempt, as are the scene's own other files (merged duplicates; Cove keeps
+  them in `other_paths`, since `files[0]` must stay the one it plays), or its
+  own output would read as a sibling's.
 - A caption attaches only when a scan **walks the subtitle file itself**
   (`task_scan.go` calls `AssociateCaptions` from its `.srt`/`.vtt` rejection
   branch; `scene.ScanHandler` only cleans). So `metadata_scan` takes the
@@ -288,7 +290,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-798 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+802 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

@@ -160,6 +160,21 @@ def test_the_primary_file_is_used_not_the_first():
     assert s["captions"] == [{"language_code": "en", "caption_type": "srt"}]
 
 
+def test_the_other_files_of_a_video_are_kept_apart_from_the_primary():
+    s = scene_from_video(video(7, "/media/a.mp4", extra_file="/media/a.mkv"))
+    assert s["other_paths"] == ["/media/a.mkv"]
+    assert "other_paths" not in scene_from_video(video(8, "/media/b.mp4"))
+
+
+def test_a_videos_own_other_file_is_not_a_sleeping_sibling(tmp_path):
+    for n in ("a.mp4", "a.mkv", "a.avi"):
+        (tmp_path / n).write_bytes(b"")
+    lib = library(FakeCove(), PATH_FROM="/media", PATH_TO=str(tmp_path))
+    s = scene_from_video(video(7, "/media/a.mp4", extra_file="/media/a.mkv"))
+    local = lib.to_local(s)
+    assert lib.sleeping_siblings(local, s) == [tmp_path / "a.avi"]
+
+
 def test_full_tags_are_preferred_and_ids_become_strings():
     v = video(7, "/media/a.mp4")
     v["tags"] = [{"id": 5, "name": "subs:fr"}]

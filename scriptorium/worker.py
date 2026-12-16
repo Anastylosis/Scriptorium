@@ -407,7 +407,7 @@ class Worker:
             ours = [f for f in pending
                     if subtitles.dest_for(local, lang, f) not in own
                     and subtitles.looks_generated(subtitles.dest_for(local, lang, f))]
-            siblings = self.library.sleeping_siblings(local) if ours else []
+            siblings = self.library.sleeping_siblings(local, scene) if ours else []
             if siblings:
                 sibling = siblings[0]
                 log.error("  %s.%s was written by this tool and may be %s's; "

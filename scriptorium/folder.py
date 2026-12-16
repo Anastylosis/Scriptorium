@@ -388,7 +388,7 @@ class FolderLibrary:
     def targets_for(self, scene):
         return list(scene.get("targets") or [])
 
-    def sleeping_siblings(self, local):
+    def sleeping_siblings(self, local, scene):
         # The ledger and the watched-extension rivals already arbitrate here.
         return []
 

@@ -205,3 +205,26 @@ def test_a_held_retry_does_not_refuse_the_file_its_earlier_attempt_wrote(tmp_pat
     w.run()
     assert client.updates == [("1", ["d"])]
     assert "EN:" in (tmp_path / "a.en.srt").read_text()
+
+
+@pytest.mark.parametrize("mode", ["if-ours", "always"])
+def test_a_scenes_own_second_file_is_not_a_sibling(tmp_path, mode):
+    # Merged duplicates: one scene, a.mkv and a.mp4. Its a.en.srt is its own,
+    # so regenerating must not be refused on account of the other file.
+    (tmp_path / "a.mkv").write_bytes(b"")
+    (tmp_path / "a.mp4").write_bytes(b"")
+
+    def both(caps=()):
+        sc = scenes("a.mkv")[0]
+        sc["files"].append({"path": "/data/a.mp4", "duration": 60.0})
+        sc["captions"] = list(caps)
+        return Batch([sc])
+
+    w = _regenerating(tmp_path, both(), mode)
+    w.models = Cues()
+    w.run()
+    client = both([{"language_code": "en", "caption_type": "srt"}])
+    w = _regenerating(tmp_path, client, mode)
+    w.models = Cues()
+    w.run()
+    assert client.updates == [("1", ["d"])]
