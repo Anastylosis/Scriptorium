@@ -129,11 +129,21 @@ def _split_segment(start, end, text):
     if len(pieces) < 2:
         return [(start, end, text)]
     span = min(end - start, 2 * _reading_seconds(text))
-    total, t, parts = sum(map(_cols, pieces)), start, []
-    for piece in pieces:
-        # A collapsed span would give 0 s pieces, which clean() then trims to
-        # 0.05 s each; every piece keeps the minimum a cue may have.
-        dur = max(span * _cols(piece) / total, MIN_CUE_SECONDS)
+    sizes = [_cols(p) for p in pieces]
+    # Pieces too short for MIN_CUE_SECONDS are merged into a neighbour rather
+    # than floored: floors laid end to end run past the segment, and the next
+    # speech would then start before the cues already emitted.
+    while len(pieces) > 1 and span * min(sizes) / sum(sizes) < MIN_CUE_SECONDS:
+        i = sizes.index(min(sizes))
+        j = i - 1 if i and (i == len(pieces) - 1 or sizes[i - 1] <= sizes[i + 1]) else i + 1
+        a, b = sorted((i, j))
+        pieces[a:b + 1] = [pieces[a] + " " + pieces[b]]
+        sizes[a:b + 1] = [sizes[a] + sizes[b]]
+    if len(pieces) < 2:
+        return [(start, end, text)]
+    total, t, parts = sum(sizes), start, []
+    for piece, size in zip(pieces, sizes):
+        dur = span * size / total
         parts.append((t, t + dur, piece))
         t += dur
     return parts

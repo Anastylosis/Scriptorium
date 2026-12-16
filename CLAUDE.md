@@ -223,8 +223,10 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   cue length is bounded. Cues **without** word timings are capped at reading
   time (15 cps plus a pad, CJK triple, within `MIN_CUE_SECONDS`..7 s), and a
   long segment is split by punctuation with its span shared by length, bounded
-  by twice the reading time or a stretched end drags every later piece; each
-  piece keeps `MIN_CUE_SECONDS`, or a collapsed span makes 0.05 s cues.
+  by twice the reading time or a stretched end drags every later piece; a
+  piece that would get less than `MIN_CUE_SECONDS` is merged into a neighbour
+  (a cue may then exceed `MAX_CUE_CHARS`), since flooring each piece runs the
+  cues past the segment and the next speech starts before them.
   Word-timed ends are real: only the 7 s ceiling applies.
 - `MAX_CUE_CHARS` is 84 terminal **columns** (`asr._cols`: East Asian Wide and
   Fullwidth count two), so a 54-character Japanese segment splits.
@@ -268,7 +270,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-779 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+781 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

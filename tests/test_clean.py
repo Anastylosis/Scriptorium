@@ -1,3 +1,4 @@
+from itertools import pairwise
 from types import SimpleNamespace
 
 import pytest
@@ -450,8 +451,27 @@ def test_latin_text_splits_exactly_as_before():
 
 @pytest.mark.parametrize("end", [10.0, 10.2])
 def test_a_collapsed_span_still_gives_readable_parts(end):
-    # Split parts sharing a zero or tiny span used to come out 0.05 s each.
+    # Split parts sharing a zero or tiny span used to come out 0.05 s each; a
+    # span with no room for two readable parts stays one cue.
     out = s.clean([seg(10.0, end, SENTENCES)])
-    assert len(out) > 1
     assert " ".join(texts(out)) == SENTENCES
     assert min(e - st for st, e, _ in out) >= 0.5
+
+
+def test_collapsed_span_split_keeps_cues_in_order():
+    long = " ".join(["the quick brown fox jumps over the lazy dog and then"] * 7)
+    out = s.clean([seg(10.0, 10.0, long), seg(10.5, 13.0, "Next line."),
+                   seg(13.2, 15.0, "Then more.")])
+    starts = [c[0] for c in out]
+    assert starts == sorted(starts)
+    assert all(a[1] <= b[0] for a, b in pairwise(out))
+    assert texts(out)[-2:] == ["Next line.", "Then more."]
+    assert " ".join(texts(out)[:-2]).split() == long.split()
+
+
+def test_split_pieces_each_keep_the_minimum_within_the_span():
+    long = " ".join(["the quick brown fox jumps over the lazy dog and then"] * 7)
+    parts = s._split_segment(0.0, 5.0, long)
+    assert len(parts) > 1
+    assert parts[-1][1] <= 5.0 + 1e-9
+    assert all(e - st >= s.MIN_CUE_SECONDS - 1e-9 for st, e, _ in parts)
