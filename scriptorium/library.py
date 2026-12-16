@@ -12,6 +12,8 @@ A library answers:
     to_local(scene)    the path this container can open
     rivals(local)      the other videos asking for a subtitle beside this one
     targets_for(scene) the languages that scene is asking for
+    sleeping_siblings(local)
+                       same-stem videos beside this one that are not asking
     owned_elsewhere(scene, path)
                        whether another video's record claims this file
     parent_of(scene)   the key rescans are batched under: the directory as
@@ -27,12 +29,17 @@ A library answers:
 """
 
 import logging
+import os
+from pathlib import Path
 
 from . import cove, tags
+from .config import WatchCfg
 from .paths import PathMapper, stash_parent
 from .stash import Client
 
 log = logging.getLogger(__name__)
+
+_VIDEO_SUFFIXES = frozenset("." + e for e in WatchCfg().extensions)
 
 
 def open_library(cfg, client=None, store=None):
@@ -118,6 +125,22 @@ class TaggedLibrary:
 
     def owned_elsewhere(self, scene, path):
         return False
+
+    def sleeping_siblings(self, local):
+        """Same-stem videos beside `local` that are not asking right now.
+
+        `rivals` only knows this poll's queue, so a sibling tagged and done
+        earlier, or tagged in a later poll, is invisible to it. Its subtitle
+        is the file that name already holds."""
+        try:
+            names = os.listdir(local.parent)
+        except OSError:
+            return []
+        asking = set(self._asking)
+        return [local.parent / n for n in sorted(names)
+                if Path(n).suffix.lower() in _VIDEO_SUFFIXES
+                and Path(n).with_suffix("").name == local.with_suffix("").name
+                and local.parent / n != local and local.parent / n not in asking]
 
     def blind_hint(self, local):
         stash = self.cfg.stash

@@ -388,6 +388,10 @@ class FolderLibrary:
     def targets_for(self, scene):
         return list(scene.get("targets") or [])
 
+    def sleeping_siblings(self, local):
+        # The ledger and the watched-extension rivals already arbitrate here.
+        return []
+
     def owned_elsewhere(self, scene, path):
         mine = scene["files"][0]["path"]
         return any(k != mine and str(path) in (e.get("wrote") or [])

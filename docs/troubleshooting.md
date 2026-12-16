@@ -58,6 +58,12 @@ Only a video that is itself asking for subtitles counts. A `clip.mkv` that
 nothing requests (no `subs:` tag in Stash, no `subs.<lang>` marker in folder
 mode, an extension not in `WATCH_EXTENSIONS`) does not block `clip.mp4`.
 
+One exception, for Stash and Cove: with `REGENERATE=if-ours` or `always`, a
+subtitle this tool wrote is not replaced while another video with the same
+name sits beside it, because it may be that video's transcript. The scene
+fails with `its subtitle may belong to clip.mkv`. Delete the subtitle (or the
+spare video) and tag it again. A single video regenerates as usual.
+
 ## `Stash HTTP 401`
 
 Authentication is on. Generate an API key in Settings → Security and set

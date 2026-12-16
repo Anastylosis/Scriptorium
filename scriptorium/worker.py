@@ -389,6 +389,19 @@ class Worker:
                 lang, outcomes.UNSUPPORTED,
                 f"shares its subtitle name with {rival.name}")
         dest = subtitles.dest_for(local, lang, pending[0])
+        # Overwriting our own file is only safe when nothing else could own
+        # it: a sibling tagged in an earlier or later poll is not a rival.
+        if cfg.run.regenerate != "never":
+            ours = [f for f in pending
+                    if subtitles.looks_generated(subtitles.dest_for(local, lang, f))]
+            siblings = self.library.sleeping_siblings(local) if ours else []
+            if siblings:
+                sibling = siblings[0]
+                log.error("  %s.%s was written by this tool and may be %s's; "
+                          "not overwriting it", lang, "/".join(ours), sibling.name)
+                return outcomes.Target(
+                    lang, outcomes.UNSUPPORTED,
+                    f"its subtitle may belong to {sibling.name}")
 
         covered = self._covered_by(local, scene, lang)
         if covered is not None:

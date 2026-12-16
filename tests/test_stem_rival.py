@@ -1,6 +1,8 @@
 """Two videos that would write the same subtitle name: only a rival that is
 itself asking for a subtitle may hold the name back."""
 
+import pytest
+
 from scriptorium import config, status, subtitles, tags
 from scriptorium.worker import Worker
 
@@ -83,3 +85,52 @@ def test_stem_rival_only_counts_the_videos_given(tmp_path):
     assert subtitles.stem_rival(video, [tmp_path / "a.mkv"]) == tmp_path / "a.mkv"
     assert subtitles.stem_rival(video, [tmp_path / "b.mkv"]) is None
     assert subtitles.stem_rival(tmp_path / "a.mkv", [video]) is None
+
+
+# -- a sibling tagged in another poll -------------------------------------
+
+def _regenerating(tmp_path, client, mode):
+    w = worker(tmp_path, client)
+    w.cfg = config.from_env({"RUN_ONCE": "1", "PATH_FROM": "/data",
+                             "PATH_TO": str(tmp_path), "REGENERATE": mode})
+    return w
+
+
+@pytest.mark.parametrize("mode", ["if-ours", "always"])
+def test_a_later_tagged_sibling_does_not_overwrite_our_subtitle(tmp_path, mode):
+    # a.mkv was done in an earlier poll, so a.mp4's poll cannot see it as a
+    # rival, yet a.en.srt is a.mkv's transcript.
+    (tmp_path / "a.mkv").write_bytes(b"")
+    (tmp_path / "a.mp4").write_bytes(b"")
+    first = Batch(scenes("a.mkv"))
+    w = _regenerating(tmp_path, first, mode)
+    w.models = Cues()
+    w.run()
+    srt = tmp_path / "a.en.srt"
+    before = srt.read_text()
+    second = Batch(scenes("a.mp4"))
+    w = _regenerating(tmp_path, second, mode)
+    w.models = Cues()
+    w.run()
+    assert srt.read_text() == before
+    assert second.updates == [("1", ["f"])]
+
+
+def test_a_single_video_still_regenerates_its_own_subtitle(tmp_path):
+    (tmp_path / "a.mkv").write_bytes(b"")
+    for _ in range(2):
+        w = _regenerating(tmp_path, Batch(scenes("a.mkv")), "if-ours")
+        w.models = Cues()
+        w.run()
+    assert "hi" in (tmp_path / "a.en.srt").read_text()
+
+
+def test_a_sibling_that_is_not_a_video_does_not_hold_the_name(tmp_path):
+    (tmp_path / "a.mkv").write_bytes(b"")
+    (tmp_path / "a.nfo").write_bytes(b"")
+    for _ in range(2):
+        client = Batch(scenes("a.mkv"))
+        w = _regenerating(tmp_path, client, "if-ours")
+        w.models = Cues()
+        w.run()
+    assert client.updates == [("1", ["d"])]

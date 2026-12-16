@@ -121,7 +121,10 @@ These cause silent failures, not errors:
   same-stem video its own caption, so `subtitles.stem_rival` refuses the
   later-sorting one (`UNSUPPORTED`) when that one is also asking for a
   subtitle (`library.rivals`: the queued videos, or the watched extensions in
-  folder mode). Cove is untested, assumed the same.
+  folder mode). Cove is untested, assumed the same. `rivals` only knows this
+  poll, so under `if-ours`/`always` a file of ours is not overwritten while a
+  same-stem video that is not asking sits beside it
+  (`TaggedLibrary.sleeping_siblings`): it may be that sibling's transcript.
 - A caption attaches only when a scan **walks the subtitle file itself**
   (`task_scan.go` calls `AssociateCaptions` from its `.srt`/`.vtt` rejection
   branch; `scene.ScanHandler` only cleans). So `metadata_scan` takes the
@@ -281,7 +284,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-789 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+793 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 
