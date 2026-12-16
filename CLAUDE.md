@@ -229,7 +229,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 
 ## Testing
 
-685 tests, ~7s, no network or model downloads. Audio tests synthesise real
+691 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing

@@ -129,7 +129,7 @@ failed or unavailable LLM still leaves you with a usable transcript in the
 spoken language (an `.en.srt` for English audio). You lose the translation,
 not the transcription work.
 
-When the LLM cannot be reached at all — connection refused, a timeout, a 5xx
+When the LLM cannot be reached at all — connection refused, a timeout, a 5xx, 429 or 408
 from Ollama — the scene is not marked failed. Its request stays in place and
 it is tried again after 5 minutes, then 10, 20, and so on up to an hour
 between tries; the retry translates from the transcript already on disk

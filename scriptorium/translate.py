@@ -3,6 +3,7 @@
 Takes and returns plain cue tuples; timings are never altered.
 """
 
+import http.client
 import json
 import logging
 import re
@@ -20,6 +21,10 @@ class TranslateError(RuntimeError):
     pass
 
 
+# Rate limiting and a request timeout say "later", unlike the rest of the 4xx.
+_RETRY_CODES = frozenset({408, 429})
+
+
 def is_transient(exc) -> bool:
     """True when the LLM could not be reached, as opposed to answering badly.
 
@@ -27,11 +32,15 @@ def is_transient(exc) -> bool:
     raised as a TranslateError.
     """
     while exc is not None:
+        if getattr(exc, "transient", False):
+            return True
         # HTTPError is an OSError too; a 404 for an unpulled model is not
         # going to fix itself.
         if isinstance(exc, urllib.error.HTTPError):
-            return exc.code >= 500
-        if isinstance(exc, OSError):
+            return exc.code >= 500 or exc.code in _RETRY_CODES
+        # A reply cut off mid-body (IncompleteRead) is an HTTPException, not
+        # an OSError.
+        if isinstance(exc, OSError | http.client.HTTPException):
             return True
         exc = exc.__cause__
     return False
@@ -69,7 +78,11 @@ class Ollama:
         except Exception as e:
             key = self.cfg.api_key
             if key and key in str(e):
-                raise TranslateError(str(e).replace(key, "***")) from None
+                # Not chained: the original's text carries the key. The verdict
+                # travels on the replacement instead.
+                err = TranslateError(str(e).replace(key, "***"))
+                err.transient = is_transient(e)
+                raise err from None
             raise
 
     def chat(self, prompt, json_format=False):

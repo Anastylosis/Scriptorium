@@ -1,3 +1,4 @@
+import http.client
 import json
 import logging
 import urllib.error
@@ -341,6 +342,11 @@ def _wrapped(cause):
     (TimeoutError("timed out"), True),
     (_http(503), True),
     (_http(500), True),
+    (_http(429), True),
+    (_http(408), True),
+    (http.client.IncompleteRead(b"par"), True),
+    (http.client.RemoteDisconnected("closed"), True),
+    (http.client.BadStatusLine("x"), True),
     (_http(404), False),
     (_http(400), False),
     (TranslateError("line at cue 0: empty reply"), False),
@@ -361,3 +367,17 @@ def test_an_outage_through_the_per_line_fallback_is_transient():
     with pytest.raises(TranslateError) as e:
         client.translate(CUES, "en", "es")
     assert is_transient(e.value)
+
+
+def test_a_scrubbed_outage_is_still_transient(monkeypatch):
+    # The key is stripped from the error and the cause dropped so it cannot
+    # leak; that must not turn "unreachable" into "failed".
+    def boom(req, timeout=None):
+        raise urllib.error.URLError(f"refused {req.get_header('Authorization')}")
+
+    monkeypatch.setattr("urllib.request.urlopen", boom)
+    c = client_for(**OPENAI, LLM_API_KEY="sk-secret")
+    with pytest.raises(TranslateError) as exc:
+        c.chat("hi")
+    assert "sk-secret" not in str(exc.value)
+    assert is_transient(exc.value)
