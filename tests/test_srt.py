@@ -1,3 +1,5 @@
+import pytest
+
 from scriptorium import subtitles as s
 
 
@@ -33,6 +35,20 @@ def test_write_srt_is_atomic(tmp_path):
     s.write_srt([(0.0, 1.0, "x")], dest)
     assert dest.exists()
     assert list(tmp_path.iterdir()) == [dest], "the .part file must not survive"
+
+
+def test_an_interrupted_write_leaves_no_part_file_beside_the_media(
+        tmp_path, monkeypatch):
+    # A stop between the write and the rename used to leave <dest>.part
+    # beside the video for good.
+    dest = tmp_path / "clip.en.srt"
+
+    def interrupted(src, dst):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(s.os, "replace", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        s.write_srt([(0.0, 1.0, "x")], dest)
+    assert sorted(p.name for p in tmp_path.iterdir()) == []
 
 
 def test_write_srt_overwrites_in_place(tmp_path):

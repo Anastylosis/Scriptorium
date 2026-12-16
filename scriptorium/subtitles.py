@@ -8,6 +8,7 @@ marker starts with a fixed sentinel, which also lets a later run recognise
 its own output and leave hand-made subtitles alone.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -84,9 +85,17 @@ def write_text(text, dest) -> None:
     """Write atomically — a half-written file scanned by Stash is a bad time."""
     dest = Path(dest)
     tmp = Path(str(dest) + ".part")
-    with open(tmp, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
-    os.replace(tmp, dest)
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        os.replace(tmp, dest)
+    except BaseException:
+        # Stopped or failed mid-write: nothing is left beside the media. A
+        # SIGKILL cannot be caught, but the next write to this destination
+        # overwrites the same .part name.
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
 
 
 def write_srt(cues, dest) -> None:
