@@ -987,3 +987,32 @@ def test_a_stale_subtitle_a_sibling_now_owns_is_not_deleted(tmp_path, monkeypatc
     assert "from avi" in en.read_text()
     assert str(en) not in w.library.ledger.entries[str(mkv)]["wrote"]
     assert str(en) not in w.library.ledger.entries[str(mkv)]["stale"]
+
+
+def test_a_held_retry_does_not_transcribe_the_changed_video_again(
+        tmp_path, monkeypatch):
+    # Attempt 1 rewrote the stale transcript and then found the LLM down; the
+    # retry still listed it stale and skipped it as a source, so Whisper ran
+    # on every retry.
+    path = video(tmp_path / "clip.mkv")
+    w = _llm_worker(tmp_path, monkeypatch, WATCH_LANGS="en", RUN_ONCE="1")
+    w.models = Spoken("es", "viejo")
+    w.run()
+    _change(path)
+    w.models = Spoken("es", "nuevo")
+    w.ollama.translate = _down
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    for _ in range(3):
+        w.run()
+        clock[0] += 4000
+    assert w.models.transcribed == 1
+    assert "nuevo" in (tmp_path / "clip.es.srt").read_text()
+    w.ollama.translate = lambda cues, src, dst, on_progress=None: [
+        (s, e, "EN:" + t) for s, e, t in cues]
+    w.run()
+    assert w.models.transcribed == 1
+    assert "EN:nuevo" in (tmp_path / "clip.en.srt").read_text()
+    entry = w.library.ledger.entries[str(path)]
+    assert entry["result"] == "ok" and entry["stale"] == []
+    assert w._rewritten == {}

@@ -107,6 +107,10 @@ class Worker:
         self._llm_ready = True
         # scene id -> (retries so far, monotonic time it is next due)
         self._retries = {}
+        # scene id -> the stale subtitles a held attempt already rewrote, so
+        # the retry reads them as current instead of transcribing again.
+        self._rewritten = {}
+        self._carried = set()
         # Scenes a dry run has already looked at: nothing is written, so the
         # same queue would otherwise be transcribed again on every poll.
         self._dry_seen = set()
@@ -173,7 +177,9 @@ class Worker:
 
     def process_scene(self, scene):
         self._written = set()
-        self._stale = set(scene.get("stale") or ())
+        self._carried = {p for p in self._rewritten.get(scene["id"], ())
+                         if p.exists()}
+        self._stale = set(scene.get("stale") or ()) - self._carried
         files = scene.get("files") or []
         if not files:
             log.info("scene %s: no file attached, skipping", scene["id"])
@@ -244,8 +250,9 @@ class Worker:
         cache = {}
         produced = tuple(self._attempt(local, scene, src, t, cache, duration)
                          for t in wanted)
-        result = outcomes.Scene(targets=produced,
-                                wrote=tuple(sorted(self._written)), src=src)
+        result = outcomes.Scene(
+            targets=produced, src=src,
+            wrote=tuple(sorted(self._written | self._carried)))
         if result.ok:
             self._drop_unreplaced_stale(local, scene)
         log.info("  %s", result.summary())
@@ -608,6 +615,8 @@ class Worker:
         # A request withdrawn while it waited must not keep its count.
         for sid in [k for k in self._retries if k not in ids]:
             del self._retries[sid]
+        for sid in [k for k in self._rewritten if k not in ids]:
+            del self._rewritten[sid]
         now = self._now()
         return [s for s in scenes
                 if self._retries.get(s["id"], (0, 0))[1] <= now]
@@ -743,8 +752,14 @@ class Worker:
                 # gets recorded, and the redo would find nothing new to scan.
                 if result.needs_scan:
                     pending_scans.add(parent)
-                if not (result.retry and self._retry_later(scene)):
+                if result.retry and self._retry_later(scene):
+                    done = (self._written | self._carried) & set(
+                        scene.get("stale") or ())
+                    if done:
+                        self._rewritten[scene["id"]] = done
+                else:
                     self._retries.pop(scene["id"], None)
+                    self._rewritten.pop(scene["id"], None)
                     try:
                         self.library.finish(scene, result)
                     except Exception as e:
