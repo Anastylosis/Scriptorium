@@ -101,7 +101,13 @@ tuple; there is no Cue class.
   `finish()` folds the record into the entry; the unrecorded outcomes keep
   it. On disk `pending` is a field of the entry (an entry with only that
   field is a video never finished); in memory `Ledger.pending` is separate
-  from `entries`, and a malformed record drops only itself.
+  from `entries`. A record missing `size`, `wrote` or `stale`, or holding a
+  non-string path, is dropped at load, and only that record. A file is noted
+  **before** it is written (a kill between the two must not leave it
+  untracked; a record of a file that never landed is filtered as missing),
+  and `FolderLibrary.wrote` swallows any save error, not only `OSError`: one
+  failed save must not fail the target and every later one. The ledger is
+  saved with ASCII escapes, so a filename that is not valid UTF-8 saves.
 - `finish()` also claims our subtitles already on disk for a requested
   language (and the heard one) that no record lists, which is what a lost
   ledger leaves. Not those another entry claims or that are still `stale`,
@@ -224,8 +230,9 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   retried scene skips `finish()` but still queues its rescan; the backoff is in
   memory, bounded by `RETRY_TRANSIENT`. So, for Stash and Cove, are the
   subtitles an unfinished attempt already wrote (`_rewritten`, kept until the
-  scene is finished: not dropped by a poll it is missing from or a blocked
-  poll), or the retry would take its own files for a sibling's. Each is exempt
+  scene is finished: not dropped by a blocked poll, and by a poll it is
+  missing from only once every file in it has changed), or the retry would
+  take its own files for a sibling's. Each is exempt
   only while its own size and mtime are unchanged (a sibling rewriting it ends
   that). Folder mode keeps that record durably in the ledger (above), which
   also decides what a replaced video made stale; a stale file is never exempt.

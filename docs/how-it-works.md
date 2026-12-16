@@ -77,8 +77,8 @@ commas, then at spaces, then anywhere for languages written without spaces.
 The segment's time is shared out in proportion to each piece's length, so
 this is an estimate: where the words fall inside a sentence is not known.
 A piece too short to be shown for its share of the time is merged into its
-neighbour rather than flashed or overlapped, with exactly what separated them
-(a space, or nothing inside unspaced text), so without word timings a cue can
+neighbour rather than flashed or overlapped, with what separated them
+restored (one space for any run of spaces, or nothing inside unspaced text), so without word timings a cue can
 run past 84 columns (about 4% of cues in a realistic mix, up to roughly 127).
 `WORD_TIMESTAMPS=true` times them properly, though a cue can still run past 84
 columns there: segments that start together are merged, up to two screens
