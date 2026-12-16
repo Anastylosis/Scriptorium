@@ -194,6 +194,21 @@ def capture(monkeypatch, reply=b"{}", error=None):
     return seen
 
 
+def test_a_server_that_ignores_paging_does_not_loop_forever(monkeypatch):
+    # The same page, every time, with a total larger than it: the walk used
+    # to continue until the server gave up.
+    client = Client("http://cove")
+    calls = []
+
+    def same_page(method, path, body=None):
+        calls.append(body["findFilter"]["page"])
+        assert len(calls) < 10, "paging never stopped"
+        return {"items": [{"id": "1"}], "totalCount": 5}
+    monkeypatch.setattr(client, "request", same_page)
+    assert client._all("/api/tags/find", {}, sort="name") == [{"id": "1"}]
+    assert calls == [1, 2]
+
+
 def test_requests_carry_the_token_as_a_bearer(monkeypatch):
     seen = capture(monkeypatch, b'{"items": [], "totalCount": 0}')
     Client("http://cove/", token="secret").find_tagged_videos(["4"])

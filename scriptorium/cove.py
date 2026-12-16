@@ -181,12 +181,16 @@ class Client:
         page = 1
         while True:
             items, total = self._page(path, object_filter, page, PER_PAGE, sort)
+            added = 0
             for item in items:
                 # A write between pages can shift an item across the boundary.
                 if item["id"] not in seen:
                     seen.add(item["id"])
                     out.append(item)
-            if not items or len(out) >= total:
+                    added += 1
+            # A server that ignores `page` answers the same items forever and
+            # the total never falls due, so a page with nothing new ends it.
+            if not items or not added or len(out) >= total:
                 return out
             page += 1
 
