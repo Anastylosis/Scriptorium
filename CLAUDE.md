@@ -78,6 +78,10 @@ A cue is a plain `(start, end, text)` tuple. There is no Cue class.
   is never ledgered. `guards_mount` is off here, so `finish()` would record
   `failed` with the queue-time stat, which matches again when the mount
   returns and buries the file for good.
+- A changed video re-queues with `stale`: the files its previous ledger entry
+  wrote. The worker redoes those that still carry our marker whatever
+  `REGENERATE` says, since under `never` they would be skipped as "exists" and
+  the subtitle of the old content would stay, forgotten by the ledger.
 - `outcomes.Scene.wrote` exists because the ledger cannot reconstruct what
   landed from the target list: the salvaged source transcript is written
   under a language nobody asked for, by a target that then failed.
@@ -225,7 +229,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 
 ## Testing
 
-668 tests, ~7s, no network or model downloads. Audio tests synthesise real
+683 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing

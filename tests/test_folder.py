@@ -534,3 +534,47 @@ def test_a_video_that_vanished_after_the_poll_is_not_ledgered(tmp_path):
     lib.finish(scene, outcomes.not_visible(path))
     assert lib.ledger.entries == {}
     assert len(lib.poll()) == 1
+
+
+# -- a changed video ------------------------------------------------------
+
+class Second(Models):
+    def transcribe(self, path, language, task="transcribe", model=None,
+                   on_progress=None):
+        return [(1.0, 3.0, "second take")], None
+
+
+def _run_once(w):
+    for scene in w.library.poll():
+        w.library.finish(scene, w.process_scene(scene))
+
+
+def test_a_changed_video_gets_its_generated_subtitle_redone(tmp_path, monkeypatch):
+    # REGENERATE=never skipped the re-queued video as "exists" and recorded it
+    # done, so the subtitle of the old content stayed for good.
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    _run_once(w)
+    srt = tmp_path / "clip.en.srt"
+    assert "hello" in srt.read_text()
+    path.write_text("a re-encoded video")
+    os.utime(path, (time.time() + 100, time.time() + 100))
+    w.models = Second()
+    _run_once(w)
+    assert "second take" in srt.read_text()
+    assert w.library.ledger.entries[str(path)]["wrote"] == [str(srt)]
+    srt.unlink()
+    assert len(w.library.poll()) == 1
+
+
+def test_a_changed_video_keeps_a_hand_made_subtitle(tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    _run_once(w)
+    srt = tmp_path / "clip.en.srt"
+    srt.write_text("1\n00:00:01,000 --> 00:00:03,000\nmine\n\n")
+    path.write_text("a re-encoded video")
+    os.utime(path, (time.time() + 100, time.time() + 100))
+    w.models = Second()
+    _run_once(w)
+    assert srt.read_text().endswith("mine\n\n")

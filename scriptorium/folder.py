@@ -149,6 +149,14 @@ class Ledger:
             return False
         return all(Path(p).exists() for p in e.get("wrote") or [])
 
+    def stale_wrote(self, path, size, mtime):
+        """Files an earlier run wrote for this video, once the video has changed
+        since: they describe content that is gone."""
+        e = self.entries.get(str(path))
+        if not e or (e.get("size") == size and int(e.get("mtime", -1)) == int(mtime)):
+            return []
+        return [Path(p) for p in e.get("wrote") or [] if Path(p).exists()]
+
     def record(self, path, size, mtime, requested, ok, wrote):
         self.entries[str(path)] = {
             "size": size,
@@ -325,6 +333,10 @@ class FolderLibrary:
             # here with nothing in the worker having to know the difference.
             "captions": sibling_captions(path),
             "targets": list(targets),
+            # Our own output for the video as it was before it changed: the
+            # worker redoes these whatever REGENERATE says, or the stale
+            # subtitle stays and the ledger forgets it.
+            "stale": self.ledger.stale_wrote(path, st.st_size, st.st_mtime),
             "size": st.st_size,
             "mtime": st.st_mtime,
         }

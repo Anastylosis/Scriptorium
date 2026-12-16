@@ -103,6 +103,7 @@ class Worker:
         self.ollama = Ollama(cfg.ollama)
         # Destinations already produced for the scene in hand; see write().
         self._written = set()
+        self._stale = set()
         self._llm_ready = True
         # scene id -> (retries so far, monotonic time it is next due)
         self._retries = {}
@@ -157,8 +158,16 @@ class Worker:
     def _progress(self, position):
         self.store.update(position=position)
 
+    def _may_write(self, dest):
+        # A changed video makes its old subtitle wrong, not merely old; only
+        # the ones that carry our marker are ours to replace.
+        if dest in self._stale and subtitles.looks_generated(dest):
+            return True
+        return subtitles.should_write(dest, self.cfg.run.regenerate)
+
     def process_scene(self, scene):
         self._written = set()
+        self._stale = set(scene.get("stale") or ())
         files = scene.get("files") or []
         if not files:
             log.info("scene %s: no file attached, skipping", scene["id"])
@@ -222,8 +231,7 @@ class Worker:
         if cfg.run.dry_run or os.access(local.parent, os.W_OK):
             return
         if all(t != tags.AUTO and not any(
-                subtitles.should_write(subtitles.dest_for(local, t, f),
-                                       cfg.run.regenerate)
+                self._may_write(subtitles.dest_for(local, t, f))
                 for f in cfg.output.formats) for t in wanted):
             return
         raise outcomes.Blocked(
@@ -260,8 +268,7 @@ class Worker:
 
         formats = cfg.output.formats
         pending = [f for f in formats
-                   if subtitles.should_write(subtitles.dest_for(local, lang, f),
-                                             cfg.run.regenerate)]
+                   if self._may_write(subtitles.dest_for(local, lang, f))]
         if not pending:
             why = ("not ours to overwrite" if cfg.run.regenerate == "if-ours"
                    else "exists")
@@ -365,7 +372,7 @@ class Worker:
                 continue
             # Asked per format: a hand-made .srt beside a missing .vtt is
             # still hand-made.
-            if not subtitles.should_write(dest, cfg.run.regenerate):
+            if not self._may_write(dest):
                 continue
             subtitles.write_text(
                 subtitles.render(annotated, fmt=fmt, note=note), dest)
