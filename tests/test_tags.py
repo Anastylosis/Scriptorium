@@ -273,3 +273,17 @@ def test_a_failed_scan_request_is_kept_for_the_next_flush():
     w.library.flush(pending)
     assert pending == set()
     assert calls == [["/data/a", "/data/b"]] * 2
+
+
+def test_outcome_tags_are_resolved_again_every_poll():
+    # subs:done deleted (and recreated) while running: finish() must write
+    # the new id, not the one cached at startup.
+    from scriptorium.library import StashLibrary
+    client = FakeClient([])
+    lib = StashLibrary(config.from_env({}), client=client)
+    lib._bootstrap_tags()
+    old = lib.done_id
+    client._tags = [t for t in client._tags if t["name"] != "subs:done"]
+    lib.refresh_plan()
+    assert lib.done_id != old
+    assert lib.plan.done_id == lib.done_id

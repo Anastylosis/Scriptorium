@@ -73,6 +73,15 @@ class TaggedLibrary:
         self.refresh_plan()
 
     def refresh_plan(self):
+        # Re-resolved every poll, like the request tags: a subs:done deleted
+        # or merged while running would otherwise make every finish() fail
+        # and every scene be redone each poll until a restart.
+        done, failed = (self.client.find_or_create_tag(self.cfg.tags.done),
+                        self.client.find_or_create_tag(self.cfg.tags.failed))
+        if (done, failed) != (self.done_id, self.failed_id):
+            if self.done_id:
+                log.info("outcome tags changed (done %s, failed %s)", done, failed)
+            self.done_id, self.failed_id = done, failed
         if self.discover:
             self.plan = tags.discover(self.client, self.cfg.tags,
                                       self.done_id, self.failed_id,

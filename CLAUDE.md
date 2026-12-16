@@ -172,6 +172,9 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 - A failed rescan request stays in `pending` for the next flush (Cove drops a
   404): the scene is already tagged done, so nothing else would ever ask the
   library to look at the caption again.
+- The done/failed tag ids are re-resolved in every `refresh_plan`, not once at
+  startup: a `subs:done` deleted or merged while running otherwise fails every
+  `finish()`, and the whole queue is redone each poll until a restart.
 - `start_http()` runs before tag setup and the model pull, so the page is up
   during a multi-gigabyte download.
 - The salvage write happens **before** the LLM call.
@@ -218,7 +221,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`):
 
 ## Testing
 
-667 tests, ~7s, no network or model downloads. Audio tests synthesise real
+668 tests, ~7s, no network or model downloads. Audio tests synthesise real
 media with PyAV; everything else uses fakes at the real seams.
 
 The suite has repeatedly passed while the thing was broken. **After changing
