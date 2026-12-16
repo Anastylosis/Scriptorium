@@ -32,6 +32,10 @@ READING_CPS = 15.0
 READING_PAD = 1.0
 CJK_WEIGHT = 3
 CJK = re.compile("[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0002fa1f]")
+# Scripts written without spaces between words, so pieces of them join without
+# one: CJK, Thai, Lao, Tibetan, Myanmar, Khmer. Only CJK is weighted above.
+UNSPACED = re.compile("[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0002fa1f"
+                      "\u0e00-\u0eff\u0f00-\u0fff\u1000-\u109f\u1780-\u17ff\u19e0-\u19ff]")
 # Roughly one frame at 25fps: enough that two cues never render stacked.
 CUE_GAP_SECONDS = 0.04
 # Two 42-column lines. Counted in terminal columns, so a full-width CJK
@@ -96,8 +100,9 @@ def _reading_limit(text):
 
 
 def _join(a, b):
-    """Two pieces of one line again; unspaced scripts have no space to put back."""
-    return a + ("" if CJK.match(b[0]) or CJK.match(a[-1]) else " ") + b
+    """Two pieces of one line again. No space goes back between two unspaced
+    scripts; beside a spaced word the original one is restored."""
+    return a + ("" if UNSPACED.match(b[0]) and UNSPACED.match(a[-1]) else " ") + b
 
 
 def _split_text(text):

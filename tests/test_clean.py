@@ -508,3 +508,30 @@ def test_a_segment_starting_before_the_previous_one_does_not_end_before_it_start
     assert texts(out) == ["First line here. Second."]
     start, end, _ = out[0]
     assert start == 10 and end >= start + s.MIN_CUE_SECONDS
+
+
+@pytest.mark.parametrize("left, right", [
+    ("สวัสดีครับ", "วันนี้อากาศดี"),
+    ("ສະບາຍດີ", "ທຸກຄົນ"),
+    ("សួស្តី", "អ្នកទាំងអស់"),
+    ("မင်္ဂလာပါ", "ခင်ဗျာ"),
+    ("བཀྲ་ཤིས་", "བདེ་ལེགས"),
+    ("今日は", "いい天気"),
+])
+def test_unspaced_scripts_join_without_a_space(left, right):
+    assert s._join(left, right) == left + right
+
+
+@pytest.mark.parametrize("left, right", [
+    ("今日は", "okay"), ("okay", "今日は"), ("สวัสดี", "hello"),
+    ("hello", "สวัสดี"), ("hello", "world"),
+])
+def test_a_join_with_a_spaced_side_keeps_one_space(left, right):
+    assert s._join(left, right) == f"{left} {right}"
+
+
+@pytest.mark.parametrize("end", [2.0, 4.0, 6.0, 12.0])
+def test_merged_thai_pieces_gain_no_space(end):
+    text = "สวัสดีครับวันนี้อากาศดีมากเลยนะครับผมอยากไปเที่ยวทะเล" * 4
+    out = s.clean([seg(0.0, end, text)])
+    assert "".join(texts(out)) == text
