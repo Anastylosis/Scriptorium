@@ -84,6 +84,21 @@ def test_windows_prefix_with_forward_slashes_also_matches():
     assert m.to_local("C:\\media\\a.mp4") == Path("/data/a.mp4")
 
 
+def test_a_drive_letter_matches_whatever_its_case():
+    # Windows reports the drive in either case, and a PATH_FROM typed in
+    # the other one must still map.
+    m = PathMapper("C:\\media", "/data")
+    assert m.to_local("c:\\media\\x\\a.mp4") == Path("/data/x/a.mp4")
+    assert m.to_local("C:\\media\\a.mp4") == Path("/data/a.mp4")
+    m = PathMapper("c:\\media", "/data")
+    assert m.to_local("C:\\media\\a.mp4") == Path("/data/a.mp4")
+
+
+def test_a_drive_letter_is_not_a_prefix_of_a_longer_name():
+    m = PathMapper("C:\\media", "/data")
+    assert m.to_local("c:\\mediaX\\a.mp4") == Path("c:\\mediaX\\a.mp4")
+
+
 def test_linux_backslash_is_not_a_separator():
     m = PathMapper("/data", "/media")
     assert m.to_local("/data/a\\b.mp4") == Path("/media/a\\b.mp4")
