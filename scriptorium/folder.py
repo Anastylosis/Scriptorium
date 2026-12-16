@@ -199,7 +199,9 @@ class Ledger:
         for k, rec in self.pending.items():
             data.setdefault(k, {})["pending"] = rec
         subtitles.write_text(
-            json.dumps(data, ensure_ascii=False, sort_keys=True, indent=1),
+            # ASCII escapes: a filename that is not valid UTF-8 (surrogates)
+            # would otherwise make every save raise.
+            json.dumps(data, ensure_ascii=True, sort_keys=True, indent=1),
             self.path)
 
     def handled(self, path, size, mtime, requested, retry_failed=False):
@@ -495,8 +497,10 @@ class FolderLibrary:
             self.ledger.note_written(scene["files"][0]["path"], scene["size"],
                                      scene["mtime"], paths,
                                      scene.get("stale") or ())
-        except OSError as e:
-            # The subtitle is on disk; finish() still records it if reached.
+        except Exception as e:
+            # Any error, not only OSError: an escaping one would fail this
+            # target and every later write. finish() still records the file
+            # if reached.
             log.warning("could not update the ledger %s: %s",
                         self.ledger.path, e)
 

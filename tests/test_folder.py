@@ -1378,3 +1378,28 @@ def test_a_retry_that_fails_early_still_records_the_held_files(
     assert entry["wrote"] == [str(tmp_path / "clip.es.srt")]
     _change(path)
     _redone_from_the_new_video(tmp_path, w, path)
+
+
+# -- a ledger that cannot be saved, or is hand-edited ---------------------
+
+def test_a_ledger_save_error_never_fails_the_subtitle(tmp_path, monkeypatch):
+    # A filename that is not valid UTF-8 made every save raise a ValueError,
+    # which escaped write(): the subtitle landed but the target failed, and
+    # so did every later one.
+    video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+
+    def broken():
+        raise ValueError("cannot encode")
+    monkeypatch.setattr(w.library.ledger, "save", broken)
+    result = w.process_scene(w.library.poll()[0])
+    assert [t.action for t in result.targets] == [outcomes.WRITTEN]
+    assert (tmp_path / "clip.en.srt").exists()
+
+
+def test_a_filename_that_is_not_utf8_still_saves_and_reloads(tmp_path):
+    led = tmp_path / "ledger.json"
+    ledger = Ledger(led).load()
+    name = "/m/caf\udce9.mkv"           # how Python carries a Latin-1 byte
+    ledger.record(name, 5, 100, ["en"], True, [])
+    assert Ledger(led).load().entries[name]["result"] == "ok"
