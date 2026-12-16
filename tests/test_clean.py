@@ -446,7 +446,7 @@ def test_word_timed_wide_text_is_split_by_columns_too():
 def test_latin_text_splits_exactly_as_before():
     text = "word " * 17 + "word"
     assert len(text) == cols(text) == 89
-    assert s._split_text(text) == [" ".join(["word"] * 9)] * 2
+    assert s._split_text(text) == ([" ".join(["word"] * 9)] * 2, [" "])
 
 
 @pytest.mark.parametrize("end", [10.0, 10.2])
@@ -511,23 +511,42 @@ def test_a_segment_starting_before_the_previous_one_does_not_end_before_it_start
 
 
 @pytest.mark.parametrize("left, right", [
-    ("สวัสดีครับ", "วันนี้อากาศดี"),
-    ("ສະບາຍດີ", "ທຸກຄົນ"),
-    ("សួស្តី", "អ្នកទាំងអស់"),
-    ("မင်္ဂလာပါ", "ခင်ဗျာ"),
-    ("བཀྲ་ཤིས་", "བདེ་ལེགས"),
-    ("今日は", "いい天気"),
+    ("今日は", "いい天気"), ("天気", "カタカナ"), ("今日は。", "「はい」"),
 ])
-def test_unspaced_scripts_join_without_a_space(left, right):
+def test_han_and_kana_segments_join_without_a_space(left, right):
     assert s._join(left, right) == left + right
 
 
 @pytest.mark.parametrize("left, right", [
     ("今日は", "okay"), ("okay", "今日は"), ("สวัสดี", "hello"),
     ("hello", "สวัสดี"), ("hello", "world"),
+    # These scripts put a space between phrases, so a segment boundary is one.
+    ("สวัสดีครับ", "วันนี้อากาศดี"), ("ສະບາຍດີ", "ທຸກຄົນ"),
+    ("សួស្តី", "អ្នកទាំងអស់"), ("안녕하세요", "여러분"),
 ])
-def test_a_join_with_a_spaced_side_keeps_one_space(left, right):
+def test_a_join_of_segments_otherwise_keeps_one_space(left, right):
     assert s._join(left, right) == f"{left} {right}"
+
+
+def test_a_split_records_which_cuts_took_a_space():
+    phrase = "สวัสดีครับวันนี้อากาศดีมากเลยนะครับ"
+    pieces, gaps = s._split_text(" ".join([phrase] * 4))
+    assert pieces == [phrase + " " + phrase] * 2 and gaps == [" "]
+    pieces, gaps = s._split_text(phrase * 4)
+    assert "".join(pieces) == phrase * 4 and set(gaps) == {""}
+
+
+@pytest.mark.parametrize("end", [2.0, 4.0, 6.0, 12.0, 30.0])
+@pytest.mark.parametrize("sep", [" ", ""])
+def test_merged_thai_pieces_keep_exactly_the_text_between_them(end, sep):
+    # Thai separates phrases with a space: merging the pieces of a split
+    # segment dropped them, and inserted none where a cut fell mid-phrase.
+    phrases = ["สวัสดีครับ", "วันนี้อากาศดีมาก", "ผมอยากไปเที่ยวทะเล",
+               "แล้วคุณล่ะครับ", "ไปด้วยกันไหม", "ขอบคุณมากครับ"]
+    text = sep.join(phrases * 3)
+    out = texts(s.clean([seg(0.0, end, text)]))
+    assert all(t in text for t in out)
+    assert "".join(out).replace(" ", "") == text.replace(" ", "")
 
 
 @pytest.mark.parametrize("end", [2.0, 4.0, 6.0, 12.0])

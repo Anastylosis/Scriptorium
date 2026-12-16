@@ -32,10 +32,6 @@ READING_CPS = 15.0
 READING_PAD = 1.0
 CJK_WEIGHT = 3
 CJK = re.compile("[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0002fa1f]")
-# Scripts written without spaces between words, so pieces of them join without
-# one: CJK, Thai, Lao, Tibetan, Myanmar, Khmer. Only CJK is weighted above.
-UNSPACED = re.compile("[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\U00020000-\U0002fa1f"
-                      "\u0e00-\u0eff\u0f00-\u0fff\u1000-\u109f\u1780-\u17ff\u19e0-\u19ff]")
 # Roughly one frame at 25fps: enough that two cues never render stacked.
 CUE_GAP_SECONDS = 0.04
 # Two 42-column lines. Counted in terminal columns, so a full-width CJK
@@ -103,15 +99,20 @@ def _reading_limit(text):
 
 
 def _join(a, b):
-    """Two pieces of one line again. No space goes back between two unspaced
-    scripts; beside a spaced word the original one is restored."""
-    return a + ("" if UNSPACED.match(b[0]) and UNSPACED.match(a[-1]) else " ") + b
+    """Two segments' text as one cue. Only Han and kana run on without a
+    space; Hangul, Thai and the rest put one between phrases, so a segment
+    boundary gets one."""
+    return a + ("" if CJK.match(b[0]) and CJK.match(a[-1]) else " ") + b
 
 
 def _split_text(text):
     """Break text into pieces of at most MAX_CUE_CHARS columns: at sentence
-    ends, else clause marks, else spaces, else anywhere (unspaced scripts)."""
-    pieces = []
+    ends, else clause marks, else spaces, else anywhere (unspaced scripts).
+
+    Returns (pieces, gaps), gaps[i] being what joins pieces[i] and [i + 1]
+    back up: a space where the cut took whitespace, else nothing. Guessed
+    from the script instead, Thai lost the spaces between its phrases."""
+    pieces, gaps = [], []
     while _cols(text) > MAX_CUE_CHARS:
         cut = 0
         reach = _fit(text, MAX_CUE_CHARS) + 1
@@ -128,9 +129,13 @@ def _split_text(text):
             cut = text.rfind(" ", 1, size + 1)
             if cut <= 0:
                 cut = size
-        pieces.append(text[:cut].strip())
-        text = text[cut:].strip()
-    return [p for p in pieces + [text] if p]
+        head, rest = text[:cut].strip(), text[cut:].strip()
+        pieces.append(head)
+        gaps.append(" " if len(head) + len(rest) < len(text) else "")
+        text = rest
+    if not text:
+        return pieces, gaps[:-1]
+    return pieces + [text], gaps
 
 
 def _split_segment(start, end, text):
@@ -138,7 +143,7 @@ def _split_segment(start, end, text):
 
     The span is first bounded by twice the text's reading time: a stretched
     end would otherwise push every later piece far past the speech."""
-    pieces = _split_text(text)
+    pieces, gaps = _split_text(text)
     if len(pieces) < 2:
         return [(start, end, text)]
     span = min(end - start, 2 * _reading_seconds(text))
@@ -150,7 +155,7 @@ def _split_segment(start, end, text):
         i = sizes.index(min(sizes))
         j = i - 1 if i and (i == len(pieces) - 1 or sizes[i - 1] <= sizes[i + 1]) else i + 1
         a, b = sorted((i, j))
-        pieces[a:b + 1] = [_join(pieces[a], pieces[b])]
+        pieces[a:b + 1] = [pieces[a] + gaps.pop(a) + pieces[b]]
         sizes[a:b + 1] = [sizes[a] + sizes[b]]
     if len(pieces) < 2:
         return [(start, end, text)]

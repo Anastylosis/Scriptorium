@@ -267,7 +267,10 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   by twice the reading time or a stretched end drags every later piece; a
   piece that would get less than `MIN_CUE_SECONDS` is merged into a neighbour
   (a cue may then exceed `MAX_CUE_CHARS`), since flooring each piece runs the
-  cues past the segment and the next speech starts before them.
+  cues past the segment and the next speech starts before them. The merge
+  puts back what the cut removed (`_split_text` returns the gaps): guessed
+  from the script, Thai lost the spaces between its phrases. Across segments
+  (`_join`) only Han and kana run on without a space.
   Segments that start together merge too (no room to show the earlier one),
   but only up to `MAX_MERGED_COLS`, two screens; past that the newer one
   follows the previous cue, or a run of them is one unreadable block.
@@ -314,7 +317,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-850 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+862 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 
