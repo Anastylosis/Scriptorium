@@ -76,6 +76,9 @@ consecutive cues, after sentence punctuation where there is any, then after
 commas, then at spaces, then anywhere for languages written without spaces.
 The segment's time is shared out in proportion to each piece's length, so
 this is an estimate: where the words fall inside a sentence is not known.
+A piece too short to be shown for its share of the time is merged into its
+neighbour rather than flashed or overlapped, so without word timings a cue can
+run past 84 columns (about 4% of cues in a realistic mix, up to roughly 127).
 `WORD_TIMESTAMPS=true` times them properly.
 
 ### Word timestamps

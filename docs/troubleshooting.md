@@ -60,8 +60,10 @@ video with a watched extension is asking, marker or not (`WATCH_LANGS` applies
 to all of them), so only an extension outside `WATCH_EXTENSIONS` is no rival.
 
 One exception, for Stash and Cove: with `REGENERATE=if-ours` or `always`, a
-subtitle this tool wrote is not replaced while another video with the same
-name sits beside it, because it may be that video's transcript. The scene
+subtitle this tool wrote is not replaced while a same-name video that is not
+asking for subtitles sits beside it, because it may be that video's
+transcript. (If both are tagged in the same poll, the one whose filename sorts
+first replaces it.) The scene
 fails with `its subtitle may belong to clip.mkv`. Delete the subtitle (or the
 spare video) and tag it again. A single video regenerates as usual.
 
