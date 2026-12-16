@@ -475,3 +475,13 @@ def test_split_pieces_each_keep_the_minimum_within_the_span():
     assert len(parts) > 1
     assert parts[-1][1] <= 5.0 + 1e-9
     assert all(e - st >= s.MIN_CUE_SECONDS - 1e-9 for st, e, _ in parts)
+
+
+@pytest.mark.parametrize("end", [2.0, 4.0, 6.0, 12.0])
+def test_merged_unspaced_pieces_gain_no_space(end):
+    # Pieces too short for the span are merged back together; a space between
+    # them would land mid-sentence in text that has none.
+    text = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん" * 3
+    out = s.clean([seg(0.0, end, text)])
+    assert "".join(texts(out)) == text
+    assert not any(" " in t for t in texts(out))

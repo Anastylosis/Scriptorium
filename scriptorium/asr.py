@@ -137,7 +137,9 @@ def _split_segment(start, end, text):
         i = sizes.index(min(sizes))
         j = i - 1 if i and (i == len(pieces) - 1 or sizes[i - 1] <= sizes[i + 1]) else i + 1
         a, b = sorted((i, j))
-        pieces[a:b + 1] = [pieces[a] + " " + pieces[b]]
+        # Unspaced scripts carry no space between pieces to put back.
+        glue = "" if CJK.match(pieces[b][0]) or CJK.match(pieces[a][-1]) else " "
+        pieces[a:b + 1] = [pieces[a] + glue + pieces[b]]
         sizes[a:b + 1] = [sizes[a] + sizes[b]]
     if len(pieces) < 2:
         return [(start, end, text)]
