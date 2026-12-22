@@ -1,0 +1,27 @@
+# Upgrading
+
+Pull the new image and restart. Settings, tags, markers, the ledger and
+existing subtitles carry over between the versions below unless noted.
+
+## 0.12
+
+New settings are all off until you set them: `HOTWORDS`,
+`HOTWORDS_FROM_LIBRARY`, `EXTRA_JUNK`, `LLM_CONTEXT`, `GLOSSARY_FILE` and
+`MOANSUBS`. See [Configuration](configuration.md).
+
+What behaves differently without touching anything:
+
+- **A folder-mode marker must be empty.** A `subs.en` with text in it is now
+  ignored, and the log names it: files such as `subs.rar` were being read as
+  language requests. Empty it with `: > subs.en`.
+- **`ANNOTATE_SECONDS` below 0.2 and a negative `ANNOTATE_GAP` stop the
+  container at startup.** They silently left out the marker. Use
+  `ANNOTATE=none` for no marker.
+- **Changing `OUTPUT_FORMATS` in folder mode now applies to finished videos**:
+  adding a format transcribes them again to write it.
+- **A dropped mount no longer fails its scenes** while another mount is up, and
+  a full disk stops the queue before the transcription. Those scenes keep
+  their request and are tried again.
+- **A request tag removed while its scene waits in the queue is honoured.**
+- **The status page buttons refuse requests from another address.** Behind a
+  reverse proxy that rewrites `Host`, send `X-Forwarded-Host`.

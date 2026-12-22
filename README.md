@@ -163,6 +163,7 @@ moandrop push --generated "Some Scene.mp4" "Some Scene.en.srt"
 - [How it works](docs/how-it-works.md) — routing, hallucination handling, performance, status page
 - [Configuration](docs/configuration.md) — every environment variable
 - [Troubleshooting](docs/troubleshooting.md)
+- [Upgrading](docs/upgrading.md) — what changes between versions
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## License

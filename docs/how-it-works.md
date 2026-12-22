@@ -136,6 +136,12 @@ not apply.
 
 `BEAM_SIZE=1` is roughly twice as fast at some accuracy cost.
 
+**Batched decoding is not used.** faster-whisper can decode several stretches
+of audio at once, and publishes figures twice as fast for the `small` model.
+With `large-v3-turbo` on 6 threads, 13 minutes of test speech with pauses and
+noise took 175 s instead of 184 s, with 8.2% of words wrong instead of 5.2%
+and 3.6 GB of memory instead of 2.1 GB.
+
 If a particular scene comes out badly — any language — set `MODEL=large-v3`
 and ask for it again. Slower, a bit more accurate on accented, quiet or noisy
 audio, and a 3 GB download rather than 1.6 GB.

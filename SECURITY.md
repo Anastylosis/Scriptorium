@@ -33,7 +33,7 @@ Scriptorium makes outbound requests to:
   [what is sent](docs/generated-subtitles.md#looking-on-moansubs-first).
 - **api.github.com**, once a day, to look up the latest Scriptorium release. It sends only a `User-Agent` of `scriptorium/<version>`. Set `UPDATE_CHECK=0` to turn it off; dev and `master` images never make it.
 - **huggingface.co**, to download the Whisper weights once per model, and with
-  one small request per start to check a model already downloaded. A cached
+  a few small requests per start to check a model already downloaded. A cached
   model still loads with no route out.
 
 Nothing is sent to any analytics service or other third party. Subtitle text

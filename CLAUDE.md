@@ -49,6 +49,7 @@ captions.py   what the library already has attached
 outcomes.py   per-target results: done vs failed vs retry; Blocked
 worker.py     the queue loop, indifferent to which library it is
 status.py     state store, status page, POST controls
+moansubs.py   optional lookup of a ready-made subtitle before transcribing
 history.py    per-scene outcomes in STATE_DIR, served at /history
 updates.py    newer-release check against GitHub; off on 0.0.0 builds
 ```
@@ -204,6 +205,19 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 - Caption suffixes parse like Stash's (`.pt-BR.srt` is `"00"`). Error bodies
   are scrubbed of the token.
 
+## MoanSubs lookup
+
+- Runs in `produce()` once a target is known to need writing, so it follows
+  every rule about what may be overwritten. Any failure means transcribing as
+  usual, with the server left alone for `PAUSE`.
+- The matching rules are MoanDrop's (`internal/core/match.go`) and the bucket
+  maths is MoanSubs' wire contract (`API.md`); change neither here alone.
+- The library's phash is trusted only when its oshash is the file's own,
+  computed here: Stash and Cove keep the old hashes of a replaced file until
+  they rescan it.
+- The subtitle is written without our marker or provenance (`ours=False`):
+  carrying them would claim somebody's work and let `if-ours` overwrite it.
+
 ## Failure handling
 
 - `UNSUPPORTED` and `ERROR` fail a scene, `TRANSIENT` retries it, the rest are
@@ -335,7 +349,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-874 tests, ~28 s of pytest (plus lint and `pip install`); no network or model
+About 950 tests, ~35 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 
@@ -390,6 +404,9 @@ publishes `master` and `sha-<short>` images for trying a change on a real Stash.
 
 - **Go rewrite**: whisper.cpp is ~3x slower than CTranslate2 int8 on CPU, the
   Go bindings are unmaintained, and it loses the progress bar.
+- **Batched decoding** (`BatchedInferencePipeline`): measured 2026-12-22, 5%
+  faster with turbo on CPU, clearly worse text, 70% more memory. It also uses
+  only the first temperature, dropping the retry ladder.
 - **Standalone binaries**: Docker only, owner's decision.
 - **Stash plugin**: exec plugins run inside Stash and cannot reach a separate
   worker. Tags are the trigger.
