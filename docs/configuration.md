@@ -13,7 +13,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `DRY_RUN` | `0` | Log what would be written, change nothing, leave tags alone. Without `RUN_ONCE`, each scene is looked at once per start-up, not on every poll |
+| `DRY_RUN` | `0` | Log what would be written, write no subtitle, leave the tags on scenes alone. Missing `subs:` tags are still created in Stash or Cove. Without `RUN_ONCE`, each scene is looked at once per start-up, not on every poll |
 | `RUN_ONCE` | `0` | Drain the queue and exit, for cron-style use |
 | `POLL_SECONDS` | `120` | Queue poll interval, in seconds (at least 1) |
 | `REGENERATE` | `never` | `never`, `if-ours`, `always` — see [Regenerating](generated-subtitles.md#regenerating) |
@@ -62,7 +62,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 | `OUTPUT_FORMATS` | `srt` | `srt`, `vtt`, or `srt,vtt` |
 | `ANNOTATE` | `end` | `none`, `start`, `end` |
 | `ANNOTATE_TEXT` | built-in | Template for the marker cue — see [Generated subtitles](generated-subtitles.md) |
-| `ANNOTATE_SECONDS` | `3.0` | How long the marker shows |
+| `ANNOTATE_SECONDS` | `3.0` | How long the marker shows, at least 0.2. Use `ANNOTATE=none` for no marker |
 | `ANNOTATE_GAP` | `1.0` | Pause after the last real cue |
 | `ANNOTATE_SIDECAR` | `0` | Also write `<subtitle>.scriptorium.json` |
 

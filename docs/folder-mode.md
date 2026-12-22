@@ -40,7 +40,8 @@ What a tag does in Stash, an empty file does here:
 /media/spanish/otra.subs.auto   just this video, the language actually spoken
 ```
 
-`touch subs.en` is the whole gesture. The **nearest** marker wins: one deeper
+`touch subs.en` is the whole gesture. A marker must be empty: a file with
+content, such as a `subs.rar` archive, is not one (the log names it). The **nearest** marker wins: one deeper
 in the tree replaces the one above it rather than adding to it, and a video
 with its own `<name>.subs.<lang>` ignores its directory entirely. A per-video
 marker may name the video with or without its extension — `otra.subs.en` and
@@ -60,7 +61,7 @@ A language other than English or the one being spoken needs an LLM; see
 (`ledger.json`) in `STATE_DIR`. A video is offered again when it changes, when
 a marker asks for a language it has not been asked for before — so `touch
 subs.es` in a finished directory re-opens every video in it — or when a
-subtitle it wrote is deleted. When the video itself changed, the subtitles the
+subtitle it wrote is deleted, or when `OUTPUT_FORMATS` gains a format. When the video itself changed, the subtitles the
 worker wrote for the old version (the ones carrying its marker) are redone
 whatever `REGENERATE` says; a hand-made one is left alone. One the redo could
 not replace stays where it is, and is offered again only at a start-up with
@@ -81,7 +82,8 @@ long as your library rather than growing forever. A directory that suddenly read
 — an unmounted share — does not count as the videos being gone.
 
 Subtitles already sitting beside a video are read the way Stash's caption list
-is, so a hand-made `movie.eng.srt` still means `movie.en.srt` is pointless,
+is, so a hand-made `movie.eng.srt` still means `movie.en.srt` is pointless
+(per format: with `OUTPUT_FORMATS=vtt`, `movie.en.vtt` is still written),
 and [`REGENERATE`](generated-subtitles.md#regenerating) behaves exactly as it
 does with Stash.
 

@@ -29,7 +29,9 @@ Scriptorium makes outbound requests to:
 - **Your Cove instance**, if `COVE_URL` is set — its REST API only, in place of Stash.
 - **Your LLM server** (Ollama or OpenAI-compatible), if `OLLAMA_URL` or `LLM_URL` is set — translation only.
 - **api.github.com**, once a day, to look up the latest Scriptorium release. It sends only a `User-Agent` of `scriptorium/<version>`. Set `UPDATE_CHECK=0` to turn it off; dev and `master` images never make it.
-- **huggingface.co**, once per model, to download the Whisper weights.
+- **huggingface.co**, to download the Whisper weights once per model, and with
+  one small request per start to check a model already downloaded. A cached
+  model still loads with no route out.
 
 Nothing is sent to any analytics service or other third party. Subtitle text
 never leaves your network unless you point the LLM URL at something remote.
@@ -42,7 +44,11 @@ in `history.jsonl` in `STATE_DIR`), and its `POST` endpoints can start a poll or
 worker.
 
 - Cross-site `POST` requests are rejected, so a page you visit in a browser
-  cannot drive the worker.
+  cannot drive the worker. Behind a reverse proxy, pass the original `Host`
+  through (or send `X-Forwarded-Host`), or the buttons are refused too.
+- The `Host` header is not checked, so a malicious site that rebinds its DNS
+  name to your server's address could read the page through your browser. A
+  proxy that only answers to its own name prevents that.
 - There is no authentication on `GET`. Do not publish port 8088 to the
   internet. If you need remote access, put it behind your own reverse proxy
   with auth, or reach it over a VPN.

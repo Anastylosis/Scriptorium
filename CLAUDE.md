@@ -214,7 +214,9 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   so the block comes before any target writes, not after earlier ones did) and a destination it cannot write to
   (`outcomes.Unwritable`). It stops the poll with nothing tagged, like the
   mount guard; `_attempt` re-raises it. The writability check runs before
-  transcription, and is skipped when every target is already on disk or
+  transcription and really writes a nameless file (`_write_fault`), since
+  `os.access` passes a full disk, a quota and a root-squashed export; a
+  subtitle write failing for those reasons raises `Unwritable` too. It is skipped when every target is already on disk or
   covered by an equivalent spelling (`_covered_by`, shared with `produce`).
   `Unwritable` blocks only when no other queued scene's directory is writable
   (`_writable_elsewhere`); otherwise that scene is failed and the queue goes
@@ -222,7 +224,10 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   ledger that failure (`Scene.unwritable`): the mount is fixed outside the
   ledger, and a recorded `failed` would bury the video afterwards.
 - A path that is not visible is tagged failed only while **another scene from
-  the same poll is visible right now**; otherwise nothing is tagged and the
+  the same poll is visible right now** and the nearest directory that still
+  exists is not empty (`_looks_gone`: a dropped mount leaves an empty one, and
+  with two mounts the healthy one proves nothing about the other; such a scene
+  is left queued and the queue goes on); otherwise nothing is tagged and the
   poll stops (a wrong `PATH_TO` or dropped mount used to fail the whole queue).
   `_visible` treats any `OSError` from `stat` as not visible: a dead FUSE mount
   or stale NFS handle raises. A scene that vanishes after a subtitle landed keeps that
@@ -242,6 +247,10 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
   (`remaining`), with a `SCAN_INTERVAL` backstop, not on the path changing:
   path sort is an optimisation the fallback drops, and on an id-sorted queue
   a directory comes back dozens of times.
+- A subtitle that exists but is not in the library's caption list still queues
+  a rescan: the scan it was owed may have been lost to a kill.
+- Before each scene but the first, `still_wanted` re-reads its tags: a queue
+  can take days, and a request withdrawn meanwhile must not be worked on.
 - A failed rescan stays in `pending` for the next flush (Cove drops a 404): the
   scene is already tagged done, so nothing else would ask again.
 - Done/failed tag ids and the request plan are re-resolved on **every** poll

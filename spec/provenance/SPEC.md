@@ -88,7 +88,7 @@ Framing rules, all load-bearing:
 | `dst` | string | target language, ISO 639 |
 | `generated` | string | ISO date. Note the key is `generated`, **not** `date` |
 | `cues` | int | optional, number of cues |
-| `media` | string | optional, media fingerprint |
+| `media` | string | optional, which media this describes. Scriptorium writes the local path, in the sidecar only |
 
 Two traps worth stating plainly, because both are easy to get wrong and
 neither fails loudly:

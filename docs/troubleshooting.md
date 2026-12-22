@@ -103,7 +103,10 @@ they cannot, set `PATH_FROM` / `PATH_TO` to map between them — see
 
 A scene whose file is missing is marked `subs:failed` only while some other
 queued scene's file is visible at that moment, which shows the mount and the
-mapping are working and this one file is really gone. If none is — a wrong
+mapping are working and this one file is really gone. If the folder that held
+it is missing or empty as well, as when one of several mounts drops, the scene
+keeps its request instead and is looked at again on the next poll while the
+rest of the queue carries on. If no scene's file is visible — a wrong
 `PATH_TO`, a media mount that is not there, or one that drops halfway through
 the queue — nothing is tagged. The status page shows an error naming
 `PATH_FROM` and `PATH_TO`, the worker stops working through that poll, and it
@@ -125,7 +128,8 @@ that needs it is worked on, so when it will not load the poll stops the same
 way, with nothing written or tagged, until the model loads. A scene that does not
 need English never loads it.
 
-A folder that is not writable (`... is not writable by this container`) is
+A folder that is not writable (`... is not writable by this container`),
+which includes a full disk or a used-up quota, is
 told apart by its neighbours. If no queued scene sits in a writable folder,
 the whole poll stops the same way, with nothing tagged. If others do, only the
 scenes in the read-only folder are tagged `subs:failed` and the rest carry on;
