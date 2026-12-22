@@ -10,7 +10,7 @@ import re
 import urllib.error
 import urllib.request
 
-from .langs import name_of, same_language
+from .langs import name_of, normalize, same_language
 from .opener import OPENER
 
 log = logging.getLogger(__name__)
@@ -89,8 +89,10 @@ def read_glossary(path):
                 log.warning("%s line %d is not `source = translation`, "
                             "skipping it", path, n)
                 continue
-            lang = m.group(1)
-            out.append((lang and lang.lower(), m.group(2).strip(), m.group(3).strip()))
+            lang, term = m.group(1), m.group(2).strip()
+            if lang and normalize(lang) is None:
+                lang, term = None, f"{lang}: {term}"      # "Dr: Who"
+            out.append((lang and lang.lower(), term, m.group(3).strip()))
     return out
 
 

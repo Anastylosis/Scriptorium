@@ -496,3 +496,11 @@ def test_a_missing_glossary_does_not_stop_the_translation(tmp_path):
     client, _ = make(["1. uno\n2. dos\n3. tres"], TRANSLATE_MODE="lines",
                      GLOSSARY_FILE=str(tmp_path / "nope"))
     assert len(client.translate(CUES, "en", "es")) == 3
+
+
+def test_a_glossary_term_with_a_colon_is_not_a_language(tmp_path):
+    from scriptorium.translate import read_glossary
+    f = tmp_path / "g"
+    f.write_text("Dr: Who = Docteur Who\nfr: one = un\n")
+    assert read_glossary(f) == [(None, "Dr: Who", "Docteur Who"),
+                                ("fr", "one", "un")]
