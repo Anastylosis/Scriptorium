@@ -46,6 +46,9 @@ def configure(level="INFO", ring_size=200) -> RingHandler:
 
     root = logging.getLogger()
     root.setLevel(level)
+    # A dozen lines per model load, in a ring of 200.
+    for name in ("httpx", "httpx2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     for h in list(root.handlers):
         root.removeHandler(h)
 
