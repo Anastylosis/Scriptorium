@@ -48,7 +48,10 @@ translate.py  LLM client (Ollama and OpenAI-compatible)
 captions.py   what the library already has attached
 outcomes.py   per-target results: done vs failed vs retry; Blocked
 worker.py     the queue loop, indifferent to which library it is
-status.py     state store, status page, POST controls
+status.py     state store, HTTP server: auth, JSON, POST controls
+page.py       the status page's HTML, in parts that web/app.js swaps in
+settings.py   the settings table on the page; secrets never leave it
+web/          app.js and style.css, no build step
 moansubs.py   optional lookup of a ready-made subtitle before transcribing
 history.py    per-scene outcomes in STATE_DIR, served at /history
 updates.py    newer-release check against GitHub; off on 0.0.0 builds

@@ -79,8 +79,9 @@ def _releases_in(reply):
 
 
 class MoanSubs:
-    def __init__(self, cfg, now=time.monotonic):
+    def __init__(self, cfg, now=time.monotonic, on_health=None):
         self.cfg = cfg
+        self._health = on_health or (lambda ok, detail="": None)
         self._now = now
         self._quiet_until = 0.0
 
@@ -114,9 +115,12 @@ class MoanSubs:
         if self._now() < self._quiet_until:
             return None
         try:
-            return call()
+            reply = call()
+            self._health(True)
+            return reply
         except Exception as e:
             if getattr(e, "code", None) in gone:
+                self._health(True)
                 log.info("  could not %s MoanSubs: %s", what, e)
                 return None
             pause = PAUSE
@@ -126,6 +130,7 @@ class MoanSubs:
             log.warning("  could not %s MoanSubs (%s); not asking again for "
                         "%d s", what, e, pause)
             self._quiet_until = self._now() + pause
+            self._health(False, str(e))
             return None
 
     def releases(self, path, duration, prints=None):

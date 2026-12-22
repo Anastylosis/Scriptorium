@@ -3,6 +3,17 @@
 Pull the new image and restart. Settings, tags, markers, the ledger and
 existing subtitles carry over between the versions below unless noted.
 
+## 0.13
+
+The status page is new; nothing about subtitles, tags or the ledger changes.
+
+- **`HTTP_PASSWORD` is new and off by default.** If you set it and have your
+  own health check or monitoring on `/json`, point it at `/healthz` or give it
+  the password.
+- **The page's "finished" list is now a searchable history.** `/json` still has
+  `completed`, and gains `upcoming`, `held` and `health`.
+- **Retry** appears only beside failures recorded by 0.13 or later.
+
 ## 0.12
 
 New settings are all off until you set them: `HOTWORDS`,

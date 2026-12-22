@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from scriptorium import config, outcomes, status, tags
+from scriptorium.page import render
 from scriptorium.worker import Worker
 
 
@@ -74,7 +75,7 @@ def test_nothing_visible_tags_nothing_and_says_why(tmp_path):
     assert client.updates == []
     snap = w.store.snapshot()
     assert snap["status"] == "error"
-    page = status.render(w.store, Ring())
+    page = render(w.store, Ring())
     assert "PATH_TO=" + str(tmp_path) in page
     assert "PATH_FROM=/data" in page
 

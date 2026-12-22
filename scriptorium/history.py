@@ -6,6 +6,7 @@ a missing or read-only directory (Stash mode has no reason to mount one) means
 the history lives in memory only, and nothing here ever fails a scene.
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -23,10 +24,20 @@ KEEP = 1000
 SHOWN = 100
 
 
+def key_of(entry):
+    """A short handle for the video an entry is about. An id can be a path
+    that is not valid UTF-8, which no form or URL carries unchanged."""
+    name = f"{entry.get('library') or ''}\0{entry.get('id')}"
+    return hashlib.sha256(name.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
 class History:
-    def __init__(self, directory):
+    def __init__(self, directory, library=""):
         self._lock = threading.Lock()
-        self._recent = deque(maxlen=SHOWN)
+        self._recent = deque(maxlen=KEEP)
+        # Which kind of library runs now: an id from another means nothing.
+        self.library = library
+        self._again = set()          # keys asked for again and not yet redone
         self._path = Path(directory) / NAME if directory else None
         self._warned = False
 
@@ -62,9 +73,9 @@ class History:
             self._path = None
             return
         with self._lock:
-            self._recent.extend(entries[-SHOWN:])
+            self._recent.extend(entries[-KEEP:])
 
-    def record(self, scene, result):
+    def record(self, scene, result, asked=()):
         files = scene.get("files") or []
         path = files[0]["path"] if files else ""
         entry = {
@@ -74,9 +85,14 @@ class History:
             "path": path,
             "ok": result.ok,
             "summary": result.summary(),
+            # What a retry needs: which library, and the request tags the
+            # outcome tag is about to replace.
+            "library": self.library,
+            "asked": list(asked),
         }
         with self._lock:
             self._recent.append(entry)
+            self._again.discard(key_of(entry))
             target = self._path
         if target is None:
             return
@@ -89,7 +105,53 @@ class History:
                 log.warning("could not append to %s (%s); history is "
                             "in-memory from here", target, e)
 
-    def recent(self):
+    def recent(self, limit=SHOWN):
         """Newest first."""
         with self._lock:
-            return list(reversed(self._recent))
+            return list(reversed(self._recent))[:limit]
+
+    def search(self, text="", failed=False):
+        """(entry, key, state) newest first, for entries holding every word of
+        `text`. `state` is "retry" when the video can be asked for again,
+        "asked" once it has been, else ""."""
+        words = text.lower().split()
+        with self._lock:
+            entries, again = list(reversed(self._recent)), set(self._again)
+        out, seen = [], set()
+        for e in entries:
+            key = key_of(e)
+            latest = key not in seen
+            seen.add(key)
+            if failed and e.get("ok"):
+                continue
+            hay = " ".join(str(e.get(k) or "") for k in
+                           ("id", "title", "path", "summary")).lower()
+            if not all(w in hay for w in words):
+                continue
+            state = ""
+            if latest and self._retryable(e):
+                state = "asked" if key in again else "retry"
+            out.append((e, key, state))
+        return out
+
+    def _retryable(self, e):
+        return (not e.get("ok") and bool(self.library)
+                and e.get("library") == self.library
+                and (self.library == "folder" or bool(e.get("asked"))))
+
+    def ask_again(self, key):
+        """The entry to retry, or None if it is unknown, was not a failure, or
+        has been asked for already."""
+        for e, k, state in self.search():
+            if k == key and state:
+                if state == "asked":
+                    return None
+                with self._lock:
+                    self._again.add(key)
+                return e
+        return None
+
+    def not_asked(self, entry):
+        """The retry could not be passed on: offer it once more."""
+        with self._lock:
+            self._again.discard(key_of(entry))

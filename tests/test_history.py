@@ -116,6 +116,12 @@ class Library:
     def parent_of(self, scene):
         return "/data/a"
 
+    def targets_for(self, scene):
+        return ["en"]
+
+    def request_names(self, scene):
+        return ["subs:en"]
+
     def finish(self, scene, result):
         pass
 

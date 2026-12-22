@@ -4,7 +4,8 @@
 
 The credentials Scriptorium handles are your **Stash API key** or **Cove API
 token**, needed when authentication is enabled on that server, and the
-optional `LLM_API_KEY` for an OpenAI-compatible translation server.
+optional `LLM_API_KEY` for an OpenAI-compatible translation server. The
+status page can have a password of its own, `HTTP_PASSWORD`.
 
 Pass them as the `STASH_API_KEY`, `COVE_API_TOKEN` and `LLM_API_KEY`
 environment variables. None is written to disk, logged, or shown on the status
@@ -41,20 +42,25 @@ never leaves your network unless you point the LLM URL at something remote.
 
 ## The status page
 
-The page on port 8088 is **unauthenticated**. It exposes scene titles, file
-paths, the log and the recent history of finished scenes (`/history`, also kept
-in `history.jsonl` in `STATE_DIR`), and its `POST` endpoints can start a poll or pause the
-worker.
+The page on port 8088 is open to anyone who can reach it unless you set
+`HTTP_PASSWORD`. It shows scene titles, file paths, the settings (never a key
+or password, nor one inside a URL), the log and the history of finished scenes
+(also kept in `history.jsonl` in `STATE_DIR`). Its buttons can start a poll,
+pause the worker and queue a failed scene again.
 
+- `HTTP_PASSWORD` covers every page, the JSON and the buttons, using the
+  browser's own login prompt; any user name will do. Only `/healthz`, which
+  answers `ok` and nothing else, stays open for the container's health check.
+- The password travels unencrypted over plain HTTP. For access from outside
+  your network, use a VPN or your own reverse proxy with HTTPS. Do not publish
+  port 8088 to the internet.
 - Cross-site `POST` requests are rejected, so a page you visit in a browser
   cannot drive the worker. Behind a reverse proxy, pass the original `Host`
   through (or send `X-Forwarded-Host`), or the buttons are refused too.
-- The `Host` header is not checked, so a malicious site that rebinds its DNS
-  name to your server's address could read the page through your browser. A
-  proxy that only answers to its own name prevents that.
-- There is no authentication on `GET`. Do not publish port 8088 to the
-  internet. If you need remote access, put it behind your own reverse proxy
-  with auth, or reach it over a VPN.
+- The `Host` header is not checked, so without a password a malicious site that
+  rebinds its DNS name to your server's address could read the page and press
+  its buttons through your browser. `HTTP_PASSWORD` prevents that, as does a
+  proxy that only answers to its own name.
 - Binding is controlled by `HTTP_HOST`. It defaults to `0.0.0.0` because the
   container's port must be reachable from the host to be published at all;
   restrict exposure with Docker's port mapping rather than by binding wider

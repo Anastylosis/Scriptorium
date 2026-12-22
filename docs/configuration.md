@@ -23,6 +23,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 | `UPDATE_CHECK` | `1` | Once a day, ask GitHub whether a newer release exists and say so in the log and on the status page. `0` stops the container calling GitHub. Skipped on images that are not a release build — see [How it works](how-it-works.md#status-page) |
 | `HTTP_HOST` | `0.0.0.0` | Status page bind address — see [SECURITY.md](../SECURITY.md#the-status-page) |
 | `HTTP_PORT` | `8088` | Status page port |
+| `HTTP_PASSWORD` | unset | Ask for this password on the status page and its JSON, with any user name — see [SECURITY.md](../SECURITY.md#the-status-page) |
 | `PUID` | unset | Run as this UID after startup, so subtitles are not root-owned. Needs the container to start as root; unset keeps root |
 | `PGID` | unset | Group to run as. Set it with `PUID`: alone it is accepted with a startup warning, because the files stay owned by root — see [SECURITY.md](../SECURITY.md#filesystem) |
 

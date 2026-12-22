@@ -7,6 +7,7 @@ import logging
 import pytest
 
 from scriptorium import status, updates
+from scriptorium.page import render
 
 URL = "https://github.com/Anastylosis/Scriptorium/releases/tag/v0.10.0"
 
@@ -119,13 +120,13 @@ class Ring:
 def test_the_page_shows_the_notice_when_set():
     store = status.Store()
     store.update(update={"version": "0.10.0", "url": URL})
-    page = status.render(store, Ring())
+    page = render(store, Ring())
     assert "v0.10.0 is available" in page
     assert f'href="{URL}"' in page
 
 
 def test_the_page_is_quiet_when_unset():
-    page = status.render(status.Store(), Ring())
+    page = render(status.Store(), Ring())
     assert "is available" not in page
     assert status.Store().snapshot()["update"] is None
 

@@ -133,8 +133,9 @@ class _Hints:
 
 
 class Ollama:
-    def __init__(self, cfg):
+    def __init__(self, cfg, on_health=None):
         self.cfg = cfg
+        self.on_health = on_health or (lambda ok, detail="": None)
 
     def _openai(self):
         return self.cfg.api == "openai"
@@ -152,9 +153,12 @@ class Ollama:
 
     def _open(self, url, body=None, timeout=1800):
         try:
-            return OPENER.open(self._request(url, body), timeout=timeout)
+            reply = OPENER.open(self._request(url, body), timeout=timeout)
+            self.on_health(True)
+            return reply
         except Exception as e:
             key = self.cfg.api_key
+            self.on_health(False, str(e).replace(key, "***") if key else str(e))
             if key and key in str(e):
                 # Not chained: the original's text carries the key. The verdict
                 # travels on the replacement instead.

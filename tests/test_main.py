@@ -27,7 +27,7 @@ def _main(monkeypatch, tmp_path, dropped=True):
     monkeypatch.setattr(main_mod.logsetup, "configure", lambda: None)
     monkeypatch.setattr(main_mod.privileges, "drop_privileges", lambda c: dropped)
 
-    def serve(*a, history=None):
+    def serve(*a, history=None, cfg=None):
         seen.append(history)
     monkeypatch.setattr(main_mod.status, "serve", serve)
     monkeypatch.setattr(main_mod, "Worker", Worker)

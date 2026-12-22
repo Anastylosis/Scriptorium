@@ -25,6 +25,10 @@ A library answers:
     parent_of(scene)   the key rescans are batched under: the directory as
                        the library names it, or for Cove the video itself
     finish(scene, r)   record the outcome so it is not offered again
+    request_names(scene)
+                       the request tags the outcome is about to replace
+    retry(entry)       offer a failed video from the history again; raises
+                       LookupError, saying why, when it cannot
     flush(pending)     whatever has to happen once per batch of those keys
     names_for(scene)   names the library knows this scene by: its performers
     fingerprints(scene)
@@ -142,6 +146,19 @@ class TaggedLibrary:
                 wanted.append(req.lang)
         return wanted
 
+    def request_names(self, scene):
+        return [self.plan.requests[t["id"]].name for t in scene["tags"]
+                if t["id"] in self.plan.requests]
+
+    def _request_ids(self, entry):
+        """The request tags of an old attempt, by name: a tag deleted and made
+        again since has another id."""
+        asked = set(entry.get("asked") or ())
+        ids = [i for i, r in self.plan.requests.items() if r.name in asked]
+        if not ids:
+            raise LookupError(f"no {', '.join(sorted(asked))} tag any more")
+        return ids
+
     def names_for(self, scene):
         if not self.cfg.model.hotwords_from_library:
             return []
@@ -214,6 +231,8 @@ class TaggedLibrary:
 class StashLibrary(TaggedLibrary):
     """Scenes carrying a `subs:<lang>` tag, in a Stash library."""
 
+    kind = "stash"
+
     def __init__(self, cfg, client=None):
         super().__init__(cfg, client or Client(cfg.stash.url, cfg.stash.api_key))
 
@@ -282,6 +301,14 @@ class StashLibrary(TaggedLibrary):
                 if t["id"] not in handled and t["id"] != stale]
         keep.append(outcome)
         self.client.set_scene_tags(scene["id"], sorted(set(keep)))
+
+    def retry(self, entry):
+        ids = self._request_ids(entry)
+        current = self.client.scene_tags(entry["id"])
+        if current is None:
+            raise LookupError("it is gone from Stash")
+        keep = {t["id"] for t in current if t["id"] != self.failed_id}
+        self.client.set_scene_tags(entry["id"], sorted(keep | set(ids)))
 
     def flush(self, pending):
         """Ask Stash to rescan the directories that gained a caption.
@@ -359,6 +386,8 @@ def _blank_path(scene):
 
 class CoveLibrary(TaggedLibrary):
     """Videos carrying a `subs:<lang>` tag, in a Cove library."""
+
+    kind = "cove"
 
     def __init__(self, cfg, client=None):
         super().__init__(cfg, client or cove.Client(cfg.cove.url, cfg.cove.token))
@@ -454,6 +483,11 @@ class CoveLibrary(TaggedLibrary):
                    and t["id"] != outcome]
         if handled:
             self.client.remove_video_tags(scene["id"], handled)
+
+    def retry(self, entry):
+        if not self.client.add_video_tags(entry["id"], self._request_ids(entry)):
+            raise LookupError("it is gone from Cove")
+        self.client.remove_video_tags(entry["id"], [self.failed_id])
 
     def flush(self, pending):
         """Rescan each video that gained a caption, one job per video.

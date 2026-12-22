@@ -40,7 +40,7 @@ def main(argv=None):
     # reachable while those are still running.
     history = History(cfg.watch.state_dir)
     status.serve(store, ring, control, cfg.server.host, cfg.server.port,
-                 history=history)
+                 history=history, cfg=cfg)
     log.info("status page on http://%s:%d", cfg.server.host, cfg.server.port)
 
     # A daemon thread: it never delays the model pull or the queue.

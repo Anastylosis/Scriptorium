@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 from collections import Counter
+from functools import partial
 
 from . import __version__, captions, langs, outcomes, subtitles, tags
 from .asr import Models, whisper_translates
@@ -37,6 +38,9 @@ SCAN_INTERVAL = 600
 # from the first, capped at the second, in seconds.
 RETRY_FIRST = 300
 RETRY_MAX = 3600
+
+# Scenes named on the status page; the rest of the queue is only counted.
+LISTED = 50
 
 
 def _visible(path):
@@ -99,6 +103,8 @@ class Control:
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._paused = threading.Event()
+        self._lock = threading.Lock()
+        self._again = []
 
     @property
     def paused(self):
@@ -113,6 +119,21 @@ class Control:
         if self._paused.is_set():
             return "paused — resume to process the queue"
         return "polling now"
+
+    def request_retry(self, entry):
+        """Pass a history entry to the worker thread, which alone may touch
+        the library."""
+        with self._lock:
+            self._again.append(entry)
+        self._wake.set()
+        if self._paused.is_set():
+            return "paused — it will be tried again once you resume"
+        return "queued to be tried again"
+
+    def take_retries(self):
+        with self._lock:
+            taken, self._again = self._again, []
+        return taken
 
     def pause(self):
         self._paused.set()
@@ -153,19 +174,24 @@ class Worker:
         # Where the work comes from: Stash, Cove, or a watched folder.
         # Everything below process_scene is the same either way.
         self.library = library or open_library(cfg, client=client)
+        self.history.library = getattr(self.library, "kind", "")
         self.models = Models(cfg.model)
-        self.ollama = Ollama(cfg.ollama)
+        self.ollama = Ollama(cfg.ollama, partial(store.health, "llm"))
         # Destinations already produced for the scene in hand; see write().
         self._written = set()
         self._stale = set()
         self._llm_ready = True
-        self.moansubs = MoanSubs(cfg.moansubs)
+        self.moansubs = MoanSubs(cfg.moansubs,
+                                 on_health=partial(store.health, "moansubs"))
         # Releases on MoanSubs matching the scene in hand; None until asked.
         self._releases = None
         # Extra arguments for every transcription of the scene in hand.
         self._hints = {}
         # scene id -> (retries so far, monotonic time it is next due)
         self._retries = {}
+        # scene id -> (title, why it is waiting), for the status page
+        self._waiting = {}
+        self._unreachable = []
         # scene id -> {subtitle an unfinished attempt wrote: its own stat},
         # so the retry does not take its own files for a sibling's. Each is
         # exempt only while unchanged: a sibling rewriting it ends that. Kept
@@ -183,6 +209,7 @@ class Worker:
 
     def bootstrap(self):
         self.library.bootstrap()
+        self.store.health("library", True)
         self.publish_requests()
 
         if not whisper_translates(self.cfg.model.name):
@@ -829,12 +856,55 @@ class Worker:
             return False
         delay = min(RETRY_FIRST * 2 ** tries, RETRY_MAX)
         self._retries[sid] = (tries + 1, self._now() + delay)
+        self._waiting[sid] = (self._title(scene), what)
         if self.cfg.run.run_once:
             log.info("  %s: left queued for a later run", what)
         else:
             log.info("  %s: retry %d of %d in %d min",
                      what, tries + 1, budget, delay // 60)
         return True
+
+    @staticmethod
+    def _title(scene):
+        files = scene.get("files") or []
+        return scene.get("title") or (
+            files[0]["path"].replace("\\", "/").rpartition("/")[2] if files
+            else str(scene["id"]))
+
+    def _publish_queue(self, coming):
+        """What the page lists: the scenes next in line, and those held back."""
+        due_in = time.time() - self._now()
+        held = [{"id": sid, "title": self._waiting.get(sid, (sid, ""))[0],
+                 "why": self._waiting.get(sid, (sid, ""))[1],
+                 "tries": tries, "budget": self.cfg.run.retry_transient,
+                 "due": due + due_in}
+                for sid, (tries, due) in self._retries.items()]
+        held.sort(key=lambda h: h["due"])
+        held += [{"id": s["id"], "title": self._title(s),
+                  "why": "its folder is empty, as when a mount drops",
+                  "tries": 0, "budget": 0, "due": None}
+                 for s in self._unreachable]
+        self.store.update(
+            queue=len(coming), retry_waiting=len(self._retries),
+            upcoming=[{"id": s["id"], "title": self._title(s),
+                       "targets": self.library.targets_for(s)}
+                      for s in coming[:LISTED]],
+            held=held[:LISTED])
+
+    def _apply_retries(self):
+        """Hand over what the status page's retry buttons asked for."""
+        for entry in self.control.take_retries():
+            sid, name = entry["id"], entry.get("title") or entry["id"]
+            try:
+                if sid in self._retries:
+                    self._retries[sid] = (self._retries[sid][0], self._now())
+                else:
+                    self.library.retry(entry)
+                log.info("trying %s again, as asked on the status page", name)
+            except Exception as e:
+                self.history.not_asked(entry)
+                log.error("could not queue %s again: %s", name, e)
+                self.store.update(poll_note=f"could not queue {name} again: {e}")
 
     def _hold(self, scene):
         """Remember what this unfinished attempt wrote, for the next one."""
@@ -870,11 +940,14 @@ class Worker:
                 self.store.update(status="paused", next_poll=None)
                 self.control.sleep(1.0)
                 continue
+            self.store.update(poll_note=None)
+            self._apply_retries()
             try:
                 scenes = self.library.poll()
                 self.publish_requests()
-                self.store.update(poll_note=None)
+                self.store.health("library", True)
             except Exception as e:
+                self.store.health("library", False, str(e))
                 log.error("could not read the library (%s): %s",
                           self.library.label(), e)
                 self.store.update(status="error", stage=str(e)[:200],
@@ -888,11 +961,12 @@ class Worker:
             scenes = self._due(polled)
             if cfg.run.dry_run:
                 scenes = [s for s in scenes if s["id"] not in self._dry_seen]
-            self.store.update(queue=len(scenes), retry_waiting=len(self._retries))
+            self._unreachable = []
+            self._publish_queue(scenes)
             if scenes:
                 log.info("queue: %d scene(s)", len(scenes))
             blind = None
-            unreachable = 0
+            left = []
             # How many scenes each directory (each video, for Cove) still has
             # coming. Counted rather than inferred from the path changing
             # between scenes: the sort is an optimisation Stash may refuse,
@@ -902,8 +976,10 @@ class Worker:
             last_scan = time.monotonic()
             for i, scene in enumerate(scenes):
                 if self.control.stopping or self.control.paused:
+                    left = scenes[i:]
                     break
-                self.store.update(queue=len(scenes) - i - 1)
+                self._apply_retries()
+                self._publish_queue(scenes[i + 1:])
                 # The queue can take days, so the request may be long gone.
                 # The first scene was read a moment ago.
                 if i and not self.library.still_wanted(scene):
@@ -970,7 +1046,7 @@ class Worker:
                     # Another mount is up, but this one looks dropped: the
                     # scene keeps its request and the queue goes on.
                     self._hold(scene)
-                    unreachable += 1
+                    self._unreachable.append(scene)
                     remaining[self.library.parent_of(scene)] -= 1
                     continue
                 if cfg.run.dry_run:
@@ -979,7 +1055,8 @@ class Worker:
                     if not (result.invisible or raised):
                         self._dry_seen.add(scene["id"])
                     continue
-                self.history.record(scene, result)
+                self.history.record(scene, result,
+                                    self.library.request_names(scene))
                 parent = self.library.parent_of(scene)
                 remaining[parent] -= 1
                 # Queued first: the file is on disk whether or not the outcome
@@ -1009,11 +1086,11 @@ class Worker:
             # Also covers breaking out of the loop for pause or stop, so a
             # written caption is never left unregistered.
             self.library.flush(pending_scans)
-            self.store.update(retry_waiting=len(self._retries))
-            if unreachable:
+            self._publish_queue(left)
+            if self._unreachable:
                 log.error("%d scene(s) left queued: the folder holding them is "
                           "empty, as when a mount drops. If the videos were "
-                          "deleted, remove their request tags", unreachable)
+                          "deleted, remove their request tags", len(self._unreachable))
 
             if blind:
                 self.store.update(status="error", stage=blind, scene=None,

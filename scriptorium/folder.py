@@ -221,6 +221,8 @@ class Ledger:
         e = self.entries.get(str(path))
         if not e:
             return False
+        if e.get("again"):
+            return False
         if e.get("size") != size or int(e.get("mtime", -1)) != int(mtime):
             return False
         if not set(requested) <= set(e.get("requested") or []):
@@ -233,6 +235,14 @@ class Ledger:
         if retry_failed and e.get("result") != "ok" and e.get("run") != self.run:
             return False
         return all(Path(p).exists() for p in e.get("wrote") or [])
+
+    def reopen(self, path):
+        """Offer a finished video again. The entry stays: it is what knows
+        which subtitles are ours. record() replaces it, and the flag with it."""
+        e = self.entries.get(str(path))
+        if e and not e.get("again"):
+            e["again"] = True
+            self.save()
 
     @staticmethod
     def _same(rec, size, mtime):
@@ -317,6 +327,7 @@ class FolderLibrary:
     # pruning rule and finish() declining to record an invisible file are
     # what guard a dropped mount here.
     guards_mount = False
+    kind = "folder"
 
     def __init__(self, cfg, ledger=None):
         self.cfg = cfg
@@ -580,6 +591,14 @@ class FolderLibrary:
 
     def still_wanted(self, scene):
         return True
+
+    def request_names(self, scene):
+        return []                  # the markers are still on disk
+
+    def retry(self, entry):
+        if not _exists(entry["id"]):
+            raise LookupError("the video is not there")
+        self.ledger.reopen(entry["id"])
 
     def targets_for(self, scene):
         return list(scene.get("targets") or [])

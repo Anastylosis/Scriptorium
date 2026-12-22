@@ -332,6 +332,8 @@ class RunCfg:
 class ServerCfg:
     host: str = "0.0.0.0"
     port: int = 8088
+    # repr=False keeps it out of any logged or dumped config.
+    password: str = field(default="", repr=False)
 
 
 @dataclass(frozen=True)
@@ -507,6 +509,7 @@ def _build(env) -> Config:
         server=ServerCfg(
             host=_get(env, "HTTP_HOST", "0.0.0.0"),
             port=_int(env, "HTTP_PORT", 8088),
+            password=_get(env, "HTTP_PASSWORD", ""),
         ),
         identity=_identity(env),
     )

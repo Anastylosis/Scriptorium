@@ -13,7 +13,9 @@ import time
 
 import pytest
 
-from scriptorium import status
+from scriptorium import config, outcomes, status
+from scriptorium.history import History
+from scriptorium.page import fmt_hms, render
 
 
 class Ring:
@@ -53,12 +55,7 @@ WORKING = {"status": "working", "scene": "RCT-299", "scene_id": 62552,
 def page(lines=(), paused=False, **state):
     store = status.Store()
     store.update(**state)
-    return status.render(store, Ring(lines), paused=paused)
-
-
-def outside_css(html):
-    """The page with the stylesheet cut out."""
-    return html.split("<style>")[0] + html.split("</style>")[1]
+    return render(store, Ring(lines), paused=paused)
 
 
 # -- fmt_hms ---------------------------------------------------------------
@@ -67,7 +64,7 @@ def outside_css(html):
     (0, "0:00"), (59, "0:59"), (60, "1:00"), (3661, "1:01:01"),
 ])
 def test_fmt_hms(seconds, expected):
-    assert status.fmt_hms(seconds) == expected
+    assert fmt_hms(seconds) == expected
 
 
 # -- at work ---------------------------------------------------------------
@@ -107,7 +104,7 @@ def test_the_source_language_is_shown_with_its_confidence():
 
 def test_a_scene_title_cannot_smuggle_markup_onto_the_page():
     html = page(**{**WORKING, "scene": '<script>alert("x")</script> & co'})
-    assert "<script>" not in html
+    assert "<script>alert" not in html
     assert "&lt;script&gt;" in html
 
 
@@ -165,47 +162,85 @@ def test_an_error_says_what_went_wrong():
     assert "check PATH_TO=/media &lt;mount&gt;" in html
 
 
-def test_scenes_held_back_for_the_llm_are_counted_apart_from_the_queue():
-    assert ">2</span> scenes held back" in page(status="idle", retry_waiting=2)
-    assert "held back" in page(retry_waiting=1, **WORKING)
-    assert "held back" not in page(status="idle", retry_waiting=0)
+# -- the queue -------------------------------------------------------------
+
+def held(**kw):
+    return {"id": "9", "title": "<b>stuck</b>", "why": "LLM unreachable",
+            "tries": 2, "budget": 5, "due": time.time() + 600, **kw}
 
 
-# -- the ledger ------------------------------------------------------------
-
-def ledger(*entries):
-    store = status.Store()
-    store.update(status="idle")
-    now = time.time()
-    for i, what in enumerate(entries):
-        store.add_completed(what)
-        store._completed[-1]["at"] = now + i
-    return status.render(store, Ring())
+def test_a_scene_held_back_says_why_and_when_it_is_next_tried():
+    for state in ({"status": "idle"}, WORKING):
+        html = page(held=[held()], **state)
+        assert "&lt;b&gt;stuck" in html and "<b>stuck" not in html
+        assert "LLM unreachable, retry 2 of 5" in html
+        assert "in 10 min" in html
 
 
-def test_finished_files_are_listed_newest_first():
-    html = ledger("first.en.srt — 1 cues", "second.en.srt — 2 cues")
-    assert html.index("second.en.srt") < html.index("first.en.srt")
+@pytest.mark.parametrize("due", [None, 0])
+def test_a_scene_that_is_due_waits_for_the_next_poll(due):
+    assert '<span class="aside">next poll</span>' in page(held=[held(due=due)])
 
 
-def test_the_cue_count_is_split_off_into_its_own_column():
-    html = ledger("clip.en.srt — 412 cues")
-    assert '<span class="what">clip.en.srt</span>' in html
-    assert '<span class="count">412 cues</span>' in html
+def test_the_scenes_next_in_line_are_named_and_the_rest_counted():
+    html = page(status="idle", queue=12, upcoming=[
+        {"id": "1", "title": "first & last", "targets": ["en", "ja"]}])
+    assert "first &amp; last" in html and "en ja" in html
+    assert "and 11 more" in html
 
 
-def test_a_failed_scene_is_marked_rather_than_reading_as_a_success():
-    # It used to be the same grey as every finished file above it.
-    assert '<li class="failed">' in ledger("FAILED scene 61981: RuntimeError")
+def test_an_empty_queue_takes_no_room():
+    assert '<section id="queue"></section>' in page(status="idle")
 
 
-def test_an_entry_with_no_count_still_renders():
-    html = ledger("something happened")
-    assert '<span class="what">something happened</span>' in html
+# -- the history -----------------------------------------------------------
+
+def finished(*rows, library="stash"):
+    h = History(None, library)
+    for i, (title, result) in enumerate(rows):
+        h.record({"id": str(i), "title": title}, result, ["subs:en"])
+    return h
 
 
-def test_a_filename_cannot_smuggle_markup_onto_the_page():
-    assert "<b>" not in ledger("<b>x</b>.en.srt — 1 cues")
+GOOD = outcomes.Scene(targets=(outcomes.Target("en", outcomes.WRITTEN, "3 cues"),))
+BAD = outcomes.failed("disk <full>")
+
+
+def with_history(h, **query):
+    return render(status.Store(), Ring(), history=h, query=query)
+
+
+def test_finished_scenes_are_listed_newest_first_with_their_result():
+    html = with_history(finished(("first", GOOD), ("second", BAD)))
+    assert html.index("second") < html.index("first")
+    assert "en: written (3 cues)" in html
+    assert "disk &lt;full&gt;" in html
+    assert html.count("<li class=failed>") == 1
+
+
+def test_only_a_failure_can_be_retried():
+    assert with_history(finished(("a", GOOD), ("b", BAD))).count(">Retry<") == 1
+
+
+def test_the_history_can_be_narrowed():
+    h = finished(("Red boat", GOOD), ("Blue boat", BAD), ("Blue car", GOOD))
+    html = with_history(h, q="BLUE boat")
+    assert "Blue boat" in html and "Red boat" not in html and "Blue car" not in html
+    html = with_history(h, show="failed")
+    assert "Blue boat" in html and "Red boat" not in html
+    assert "Nothing matches" in with_history(h, q="train")
+
+
+def test_what_was_searched_for_cannot_smuggle_markup_onto_the_page():
+    html = with_history(None, q='"><script>alert(1)</script>')
+    assert "<script>alert" not in html
+
+
+def test_a_long_history_is_cut_and_says_so():
+    h = finished(*[(f"clip{i}", GOOD) for i in range(70)])
+    html = with_history(h)
+    assert "The latest 20 of 70." in html and "clip69" in html
+    assert "clip3<" not in html and "clip3<" in with_history(h, q="clip3")
 
 
 # -- the whole page --------------------------------------------------------
@@ -213,7 +248,7 @@ def test_a_filename_cannot_smuggle_markup_onto_the_page():
 def test_the_template_leaves_no_unfilled_placeholders():
     # PAGE is built with str.format; a stray brace in the markup would show
     # up as a literal on the page or blow up the format call.
-    html = outside_css(page(**WORKING))
+    html = page(**WORKING)
     assert "{" not in html and "}" not in html
 
 
@@ -363,3 +398,146 @@ def test_a_filename_that_is_not_utf8_does_not_take_the_page_down():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# -- live updates ----------------------------------------------------------
+
+def test_every_live_part_has_its_place_on_the_page(server):
+    port, _, _ = server
+    parts = json.loads(call(port, "GET", "/live")[2])["parts"]
+    html = call(port, "GET", "/")[2].decode()
+    for name in parts:
+        assert html.count(f'id="{name}"') == 1, name
+
+
+def test_a_live_part_is_what_the_page_holds():
+    from scriptorium import page as pages
+    store = status.Store()
+    store.update(**{**WORKING, "status": "idle", "queue": 3})
+    html = render(store, Ring(["a line"]))
+    for part in pages.parts(store, Ring(["a line"])).values():
+        assert part in html
+
+
+def test_the_page_reloads_itself_only_without_script():
+    head = page().split("</head>")[0]
+    assert '<noscript><meta http-equiv="refresh"' in head
+    assert head.count("http-equiv") == 1
+
+
+def test_no_address_on_the_page_breaks_behind_a_sub_path():
+    import re
+    html = page(status="idle")
+    links = re.findall(r'(?:href|src|action|data-live)="([^"]*)"', html)
+    assert "style.css" in " ".join(links) and "poll" in links
+    assert not [u for u in links if u.startswith("/")]
+
+
+def test_the_assets_are_served(server):
+    port, _, _ = server
+    for path, sample in (("/app.js", b"fetch"), ("/style.css?v=1", b".leaf")):
+        code, _, body = call(port, "GET", path)
+        assert code == 200 and sample in body
+    assert call(port, "GET", "/../status.py")[0] == 404
+
+
+# -- retry, password, settings ---------------------------------------------
+
+@pytest.fixture
+def served():
+    running = []
+
+    def start(env=None, history=None):
+        from scriptorium.worker import Control as Real
+        control = Real()
+        srv = status.serve(status.Store(), Ring(), control, "127.0.0.1", 0,
+                           history, config.from_env(env or {}))
+        running.append(srv)
+        return srv.server_address[1], control
+    yield start
+    for srv in running:
+        srv.shutdown()
+        srv.server_close()
+
+
+def post(port, path, body, headers=None):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("POST", path, body=body, headers={
+        "Content-Type": "application/x-www-form-urlencoded", **(headers or {})})
+    code = conn.getresponse().status
+    conn.close()
+    return code
+
+
+def test_the_retry_button_hands_the_worker_that_video_once(served):
+    h = finished(("a", GOOD), ("b", BAD))
+    port, control = served(history=h)
+    key = h.search(failed=True)[0][1]
+    assert post(port, "/retry", f"key={key}") == 303
+    assert post(port, "/retry", f"key={key}") == 409
+    assert [e["title"] for e in control.take_retries()] == ["b"]
+    assert "will be tried again" in with_history(h)
+
+
+@pytest.mark.parametrize("body", ["", "key=", "key=nope", "key=%ff", "x" * 9000])
+def test_a_retry_for_nothing_known_is_refused(served, body):
+    port, control = served(history=finished(("b", BAD)))
+    assert post(port, "/retry", body) == 409
+    assert control.take_retries() == []
+
+
+def test_a_finished_video_cannot_be_retried(served):
+    h = finished(("a", GOOD))
+    port, _ = served(history=h)
+    assert post(port, "/retry", f"key={h.search()[0][1]}") == 409
+
+
+def basic(password):
+    import base64
+    given = base64.b64encode(f"any:{password}".encode()).decode()
+    return {"Authorization": f"Basic {given}"}
+
+
+PRIVATE = ["/", "/status", "/live", "/json", "/history", "/settings",
+           "/live/settings", "/app.js", "/nope"]
+
+
+@pytest.mark.parametrize("path", PRIVATE)
+def test_a_password_closes_every_page(served, path):
+    port, _ = served({"HTTP_PASSWORD": "żółw:1"})
+    assert call(port, "GET", path)[0] == 401
+    assert call(port, "GET", path, headers=basic("żółw:1"))[0] in (200, 404)
+
+
+@pytest.mark.parametrize("given", [
+    "Basic", "Basic !!!", "Basic YW55", "Bearer s3cret", "Basic YW55Og=="])
+def test_a_wrong_password_is_refused(served, monkeypatch, given):
+    monkeypatch.setattr(status.time, "sleep", lambda s: None)
+    port, control = served({"HTTP_PASSWORD": "s3cret"})
+    assert call(port, "GET", "/json", headers={"Authorization": given})[0] == 401
+    assert call(port, "POST", "/pause", headers={"Authorization": given})[0] == 401
+    assert not control.paused
+
+
+def test_the_password_does_not_replace_the_origin_check(served):
+    port, control = served({"HTTP_PASSWORD": "s3cret"})
+    assert call(port, "POST", "/pause", headers={
+        **basic("s3cret"), "Origin": "http://evil.test"})[0] == 403
+    assert not control.paused
+
+
+def test_the_health_check_needs_no_password_and_says_nothing(served):
+    port, _ = served({"HTTP_PASSWORD": "s3cret"})
+    assert call(port, "GET", "/healthz") == (200, None, b"ok\n")
+
+
+def test_the_settings_page_shows_no_secret(served):
+    env = {"STASH_API_KEY": "hush-1", "LLM_API_KEY": "hush-2",
+           "HTTP_PASSWORD": "hush-3", "COVE_API_TOKEN": "hush-4",
+           "LLM_URL": "http://me:hush-5@llm.test/v1?key=hush-6"}
+    port, _ = served(env)
+    for path in ("/settings", "/live/settings", "/json", "/"):
+        body = call(port, "GET", path, headers=basic("hush-3"))[2]
+        assert b"hush" not in body
+    assert b"http://***@llm.test/v1?***" in call(
+        port, "GET", "/settings", headers=basic("hush-3"))[2]

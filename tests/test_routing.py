@@ -1,6 +1,6 @@
 import pytest
 
-from scriptorium import config, status
+from scriptorium import config, page, status
 from scriptorium.asr import whisper_translates
 from scriptorium.translate import resolve_mode
 
@@ -51,7 +51,7 @@ def test_translate_mode_respects_an_explicit_override():
     (3661, "1:01:01"),
 ])
 def test_fmt_hms(seconds, expected):
-    assert status.fmt_hms(seconds) == expected
+    assert page.fmt_hms(seconds) == expected
 
 
 class _Heard:

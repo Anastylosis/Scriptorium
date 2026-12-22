@@ -172,19 +172,38 @@ nothing is held in memory.
 
 `http://<host>:8088` (`HTTP_PORT`)
 
-Self-refreshing every 5 seconds. Shows the scene being worked on, a real
-progress bar (derived from how far into the media Whisper has decoded), current
-speed as a multiple of realtime, an ETA, the detected source language and its
-confidence, how many scenes are still queued and how many are held back
-waiting for the LLM to come back (`retry_waiting` in `/json`), recently
-written files, and the
-last 200 log lines. Buttons on the page start a poll now, or pause and resume
-the worker.
+The page updates itself every two seconds without reloading, and works on a
+phone. It shows:
 
-The page is unauthenticated: do not publish port 8088 to the internet. See
-[SECURITY.md](../SECURITY.md#the-status-page).
+- **State**: the scene being worked on, a real progress bar (how far into the
+  media Whisper has decoded), speed as a multiple of realtime, an ETA, and the
+  language heard with its confidence. The buttons start a poll now, or pause
+  and resume the worker.
+- **Queue**: the scenes next in line, and those held back, each with the reason
+  and when it is next tried.
+- **History**: how each scene ended and why, from the last 1000. Search it by
+  title, path or reason, or show only the failures. The page lists the newest
+  20 that match.
+- **Log**: the last 200 lines.
 
-The running version is in the page footer, and in `/json` as `version`.
+**Retry** beside a failed scene asks for it again: in Stash and Cove it puts
+the request tag back and takes `subs:failed` off, and in folder mode it reopens
+the video in the ledger. A scene waiting out a retry delay is tried at the next
+poll instead. While a scene is being worked on, the request waits for it to
+finish. Only the latest attempt at a scene has the button, and only if it was
+recorded by 0.13 or later: older entries do not say which tags were asked for.
+
+**Settings** lists every setting in force, with those changed from their
+default standing out, and whether the library, the translation server and
+MoanSubs answered when last used. It is read only, and keys and passwords show
+as "set" or "not set".
+
+Without JavaScript the page reloads every 5 seconds instead.
+
+There is no password unless you set `HTTP_PASSWORD`; do not publish port 8088
+to the internet. See [SECURITY.md](../SECURITY.md#the-status-page).
+
+The running version is at the top of the page, and in `/json` as `version`.
 Only released images report a real number; a `master` or `sha-` image
 reports `0.0.0`, because it was not built from a version tag and its
 output should not claim one. The image tag says which build it is.
@@ -197,10 +216,13 @@ reported, a lookup that fails is ignored, and `UPDATE_CHECK=0` turns the
 lookup off. Images with no release tag skip it.
 
 `http://<host>:8088/json` returns the same state as JSON if you'd rather
-poll it from somewhere else.
+poll it from somewhere else. `upcoming` and `held` name at most 50 scenes each;
+`queue` and `retry_waiting` are the full counts. `/healthz` answers `ok` while
+the page is up, without a password.
 
 `http://<host>:8088/history` returns the last 100 finished scenes as JSON,
-newest first, each with `at`, `id`, `title`, `path`, `ok` and `summary`. They
+newest first, each with `at`, `id`, `title`, `path`, `ok`, `summary`, `library`
+and `asked` (the request tags). They
 are also appended to `history.jsonl` in `STATE_DIR` (trimmed to 1000 lines at
 startup), so they survive a restart. Where that directory does not exist or
 is not writable, as is common in Stash mode, the history is kept in memory

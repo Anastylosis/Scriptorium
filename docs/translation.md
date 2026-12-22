@@ -162,7 +162,7 @@ between tries; the retry translates from the transcript already on disk
 rather than transcribing again (unless `REUSE_TRANSCRIPT=0`, `REGENERATE=always`,
 or `REGENERATE=if-ours` with a transcript of ours, says otherwise). After `RETRY_TRANSIENT` retries (default 5)
 it is marked failed after all. `RETRY_TRANSIENT=0` marks it failed at once.
-The status page shows how many scenes are held back this way. With
+The status page lists the scenes held back this way and when each is next tried. With
 `RUN_ONCE=1` such a scene is simply left queued for the next run.
 
 A reply the LLM gave but that cannot be used — an empty line, a missing
