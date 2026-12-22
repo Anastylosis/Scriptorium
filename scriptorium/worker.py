@@ -235,7 +235,8 @@ class Worker:
     def _is_stale_ours(self, dest):
         # A changed video makes its old subtitle wrong, not merely old; only
         # the ones that carry our marker are ours to replace.
-        return dest in self._stale and subtitles.looks_generated(dest)
+        return dest in self._stale and (subtitles.looks_generated(dest)
+                                        or self.library.fetched(dest))
 
     def _may_write(self, dest):
         if self._is_stale_ours(dest):
@@ -325,8 +326,15 @@ class Worker:
             log.info("  names to expect: %s", ", ".join(names))
 
         cache = {}
-        produced = tuple(self._attempt(local, scene, src, t, cache, duration)
-                         for t in wanted)
+        order = list(wanted)
+        if self.moansubs.enabled:
+            # The spoken language first: a transcript somebody made by hand
+            # is then what the other languages are translated from.
+            order.sort(key=lambda t: t != tags.AUTO
+                       and not langs.same_language(t, src))
+        done = {t: self._attempt(local, scene, src, t, cache, duration)
+                for t in order}
+        produced = tuple(done[t] for t in wanted)
         result = outcomes.Scene(
             targets=produced, src=src,
             wrote=tuple(sorted(self._written | self._carried)))
@@ -357,7 +365,7 @@ class Worker:
         if self.cfg.run.dry_run:
             return
         for path in sorted(self._stale - self._written):
-            if not subtitles.looks_generated(path):
+            if not self._is_stale_ours(path):
                 continue
             # A same-stem sibling may have rewritten this name since: it is
             # then the sibling's current subtitle, not the old video's.
@@ -518,7 +526,7 @@ class Worker:
                                    f"covered by {covered.name}")
 
         self.store.update(target=lang, position=0.0)
-        ready_made = self._from_moansubs(local, scene, src, lang, duration)
+        ready_made = self._from_moansubs(local, scene, src, lang, duration, cache)
         if ready_made is not None:
             return ready_made
         salvage_new = False
@@ -575,7 +583,7 @@ class Worker:
         return outcomes.Target(lang, outcomes.WRITTEN, f"{len(cues)} cues",
                                new_caption=new or salvage_new)
 
-    def _from_moansubs(self, local, scene, src, lang, duration):
+    def _from_moansubs(self, local, scene, src, lang, duration, cache):
         """The target, if somebody already made this subtitle, else None."""
         if not self.moansubs.enabled:
             return None
@@ -597,6 +605,12 @@ class Worker:
         log.info("  %s: %s, not transcribing", lang, what)
         # Written as it came: our marker would claim somebody else's work.
         wrote = self.write(cues, local, scene, src, lang, duration, ours=False)
+        if not wrote:
+            return outcomes.Target(lang, outcomes.SKIPPED, "exists")
+        self.library.note_fetched(
+            [subtitles.dest_for(local, lang, f) for f in wrote])
+        if langs.same_language(lang, src):
+            cache[src] = subtitles.without_marker(cues)
         new = any(not captions.registered(scene, lang, ext=f) for f in wrote)
         return outcomes.Target(lang, outcomes.WRITTEN,
                                f"{len(cues)} cues, {what}", new_caption=new)
@@ -657,7 +671,7 @@ class Worker:
                     subtitles.render(annotated, fmt=fmt, note=note), dest)
             except OSError as e:
                 if e.errno in _CANNOT_WRITE:
-                    raise outcomes.Unwritable(
+                    raise outcomes.WriteFailed(
                         f"could not write {dest}: {e.strerror}") from e
                 raise
             self._written.add(dest)
@@ -666,7 +680,11 @@ class Worker:
             wrote.append(fmt)
             log.info("  wrote %s (%d cues)", dest.name, len(cues))
             self.store.add_completed(f"{dest.name} — {len(cues)} cues")
-            if cfg.annotate.sidecar and ours:
+            if not ours:
+                # Ours, describing the text just replaced.
+                with contextlib.suppress(OSError):
+                    subtitles.sidecar_for(dest).unlink()
+            elif cfg.annotate.sidecar:
                 # Optional, and the subtitle has landed: a sidecar that cannot
                 # be written (a filename that is not valid UTF-8 cannot be
                 # encoded into it) must not fail the target.
@@ -799,23 +817,23 @@ class Worker:
         return [s for s in scenes
                 if self._retries.get(s["id"], (0, 0))[1] <= now]
 
-    def _retry_later(self, scene):
-        """Hold a scene whose LLM was unreachable; False once the budget is
+    def _retry_later(self, scene, what="LLM unreachable"):
+        """Hold a scene for something that may pass; False once the budget is
         spent and it should be finished as failed."""
         sid = scene["id"]
         tries = self._retries.get(sid, (0, 0))[0]
         budget = self.cfg.run.retry_transient
         if tries >= budget:
             if budget:
-                log.info("  LLM still unreachable after %d retries, giving up", tries)
+                log.info("  %s after %d retries, giving up", what, tries)
             return False
         delay = min(RETRY_FIRST * 2 ** tries, RETRY_MAX)
         self._retries[sid] = (tries + 1, self._now() + delay)
         if self.cfg.run.run_once:
-            log.info("  LLM unreachable: left queued for a later run")
+            log.info("  %s: left queued for a later run", what)
         else:
-            log.info("  LLM unreachable: retry %d of %d in %d min",
-                     tries + 1, budget, delay // 60)
+            log.info("  %s: retry %d of %d in %d min",
+                     what, tries + 1, budget, delay // 60)
         return True
 
     def _hold(self, scene):
@@ -901,15 +919,23 @@ class Worker:
                 except outcomes.Unwritable as e:
                     if self._written:
                         pending_scans.add(self.library.parent_of(scene))
-                    if not self._writable_elsewhere(polled, scene):
+                    late = isinstance(e, outcomes.WriteFailed)
+                    held = late and self._retry_later(scene, "could not write")
+                    if ((held or not late)
+                            and not self._writable_elsewhere(polled, scene)):
                         self._hold(scene)
                         blind = str(e)
                         log.error("%s; nothing tagged, trying again next poll",
                                   blind)
                         break
+                    if held:
+                        self._hold(scene)
+                        log.error("  %s", e)
+                        remaining[self.library.parent_of(scene)] -= 1
+                        continue
                     log.error("  FAILED: %s", e)
-                    result = outcomes.unwritable(str(e))._replace(
-                        wrote=tuple(sorted(self._written)))
+                    result = (outcomes.failed if late else outcomes.unwritable)(
+                        str(e))._replace(wrote=tuple(sorted(self._written)))
                 except outcomes.Blocked as e:
                     self._hold(scene)
                     if self._written:
@@ -986,7 +1012,8 @@ class Worker:
             self.store.update(retry_waiting=len(self._retries))
             if unreachable:
                 log.error("%d scene(s) left queued: the folder holding them is "
-                          "missing or empty, as when a mount drops", unreachable)
+                          "empty, as when a mount drops. If the videos were "
+                          "deleted, remove their request tags", unreachable)
 
             if blind:
                 self.store.update(status="error", stage=blind, scene=None,

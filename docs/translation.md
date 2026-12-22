@@ -131,8 +131,8 @@ nothing of the one before it, so a name or the tone can change half-way.
 
 `LLM_CONTEXT=5` shows the last five lines, with their translations, ahead of
 each batch. It makes requests a little longer. Small models sometimes answer
-the context as well; such a reply is noticed and the lines are asked for again
-one by one, which is slower, so raise it only as far as it helps.
+the context as well; a reply that does not line up is noticed and the lines are
+asked for again one by one, which is slower, so raise it only as far as it helps.
 
 `GLOSSARY_FILE` names a text file, mounted into the container, of translations
 that must not vary:

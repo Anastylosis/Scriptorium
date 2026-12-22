@@ -93,8 +93,10 @@ past the end of the video.
 
 **What is written.** The subtitle under its usual name, without the
 `[scriptorium]` marker, since it is not ours. It therefore counts as hand-made:
-`REGENERATE=if-ours` leaves it alone, and so does folder mode when the video
-is replaced. A machine-made one keeps the marker it came with.
+`REGENERATE=if-ours` leaves it alone. In folder mode it is still redone when
+the video itself is replaced, unless you have edited it since. A machine-made
+one keeps the marker it came with. When several languages are asked for, the
+spoken one is looked up first and the others are translated from it.
 
 The spoken language is still detected first. If MoanSubs does not answer, the
 video is transcribed as usual and the server is left alone for ten minutes.

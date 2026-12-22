@@ -22,6 +22,7 @@ more — deleting it costs a re-detection, never a subtitle.
 """
 
 import glob
+import hashlib
 import json
 import logging
 import math
@@ -43,6 +44,10 @@ _NAMES_BYTES = 4096
 # Written into STATE_DIR, never beside the media: it is our bookkeeping, and
 # a media folder should hold what a player can use.
 LEDGER_NAME = "ledger.json"
+# {subtitle: sha256} of those taken from MoanSubs. They carry no marker, and
+# without this a replaced video would keep the old one's subtitle. Apart from
+# the ledger, so an older version still reads that.
+FETCHED_NAME = "fetched.json"
 
 
 def _lang(text):
@@ -298,6 +303,13 @@ class Ledger:
         self.save()
 
 
+def _digest(path):
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 class FolderLibrary:
     """Videos under a watched mount, with `subs.<lang>` files for requests."""
 
@@ -312,6 +324,8 @@ class FolderLibrary:
         self.extensions = {"." + e.lstrip(".").lower()
                            for e in cfg.watch.extensions}
         self.ledger = ledger or Ledger(Path(cfg.watch.state_dir) / LEDGER_NAME)
+        self._fetched_path = Path(cfg.watch.state_dir) / FETCHED_NAME
+        self._fetched = {}
         self._warned = set()
         self._seen_langs = set()
 
@@ -348,6 +362,13 @@ class FolderLibrary:
                 f"STATE_DIR {state} is not writable ({e}). Without it every "
                 f"poll would listen to every file again.") from None
         self.ledger.load()
+        try:
+            known = json.loads(self._fetched_path.read_text(encoding="utf-8"))
+            self._fetched = known if isinstance(known, dict) else {}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as e:
+            log.warning("ignoring unreadable %s: %s", self._fetched_path, e)
         # The label is logged at startup; say only what it leaves out.
         log.info("default request: %s (for anything with no subs.<lang> "
                  "marker near it)", ", ".join(self.cfg.watch.langs))
@@ -477,7 +498,8 @@ class FolderLibrary:
                 empty = os.path.getsize(path) == 0
                 if not empty and os.path.getsize(path) <= 16:
                     with open(path, "rb") as f:
-                        empty = not f.read(16).strip()
+                        empty = not f.read(16).removeprefix(
+                            b"\xef\xbb\xbf").strip()
             except OSError:
                 empty = False
             if empty:
@@ -543,6 +565,19 @@ class FolderLibrary:
     def fingerprints(self, scene):
         return {}
 
+    def note_fetched(self, paths):
+        self._fetched.update((str(p), _digest(p)) for p in paths)
+        try:
+            subtitles.write_text(
+                json.dumps(self._fetched, sort_keys=True, indent=1),
+                self._fetched_path)
+        except Exception as e:
+            log.warning("could not update %s: %s", self._fetched_path, e)
+
+    def fetched(self, path):
+        known = self._fetched.get(str(path))
+        return known is not None and known == _digest(path)
+
     def still_wanted(self, scene):
         return True
 
@@ -607,7 +642,7 @@ class FolderLibrary:
         # a later retry would find them "existing" and call the file done.
         stale = [str(p) for p in scene.get("stale") or ()
                  if Path(p).exists() and str(p) not in wrote
-                 and subtitles.looks_generated(p)
+                 and (subtitles.looks_generated(p) or self.fetched(p))
                  and not self.owned_elsewhere(scene, p)]
         # The same video asked for more: what the earlier run wrote is still
         # ours to track, or deleting it would no longer re-open the file.

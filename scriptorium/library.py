@@ -29,6 +29,10 @@ A library answers:
     names_for(scene)   names the library knows this scene by: its performers
     fingerprints(scene)
                        {type: value} hashes the library holds for the file
+    note_fetched(paths), fetched(path)
+                       remember subtitles taken from MoanSubs, and tell one
+                       that nobody has edited since (folder mode only: a tag
+                       library never redoes a replaced video by itself)
     guards_mount       whether a missing file needs another one visible
                        before it may be recorded as failed
 
@@ -147,6 +151,12 @@ class TaggedLibrary:
     def fingerprints(self, scene):
         return {f.get("type"): f.get("value")
                 for f in scene["files"][0].get("fingerprints") or ()}
+
+    def note_fetched(self, paths):
+        pass
+
+    def fetched(self, path):
+        return False
 
     def _tags_now(self, scene):
         """The scene's tags as they are now, or None if it is gone."""

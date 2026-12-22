@@ -104,9 +104,10 @@ they cannot, set `PATH_FROM` / `PATH_TO` to map between them — see
 A scene whose file is missing is marked `subs:failed` only while some other
 queued scene's file is visible at that moment, which shows the mount and the
 mapping are working and this one file is really gone. If the folder that held
-it is missing or empty as well, as when one of several mounts drops, the scene
-keeps its request instead and is looked at again on the next poll while the
-rest of the queue carries on. If no scene's file is visible — a wrong
+it is there but empty, as when one of several mounts drops, the scene keeps its
+request instead and is looked at again on the next poll while the rest of the
+queue carries on. Deleting the only video in a folder looks the same from here:
+clean the library, or remove the request tag. If no scene's file is visible — a wrong
 `PATH_TO`, a media mount that is not there, or one that drops halfway through
 the queue — nothing is tagged. The status page shows an error naming
 `PATH_FROM` and `PATH_TO`, the worker stops working through that poll, and it
@@ -139,6 +140,10 @@ folder is writable. Check the mount is not
 read-only and that `PUID`/`PGID` may write to it. A scene whose subtitles
 already exist, or are covered by an equivalent spelling such as `.eng.srt`, and
 that would not be rewritten, is not held up by this.
+
+A subtitle that is refused only once it is made, because the disk filled up
+meanwhile, is tried again later with the same backoff as an unreachable LLM
+(`RETRY_TRANSIENT`) and then fails: each attempt is a whole transcription.
 
 ## `WATCH_DIRS and STASH_URL are both set`
 

@@ -20,10 +20,13 @@ from .opener import OPENER
 log = logging.getLogger(__name__)
 
 TIMEOUT = 30
+# For a whole reply: TIMEOUT alone lets a trickle of bytes hold the worker.
+DEADLINE = 120
 MAX_BYTES = 4 << 20
 # After a failed request the server is left alone this long, so that an
 # outage costs one timeout and not one per video.
 PAUSE = 600
+MAX_PAUSE = 3600
 _CHUNK = 65536
 # How sure a match by phash has to be: the same content in another encode.
 MAX_DISTANCE = 4
@@ -65,6 +68,16 @@ def _count(track, key):
     return value if isinstance(value, int) else 0
 
 
+def _releases_in(reply):
+    """The well-formed releases of a lookup reply, whatever else is in it."""
+    results = reply.get("results") if isinstance(reply, dict) else None
+    for bucket in results.values() if isinstance(results, dict) else ():
+        for r in bucket if isinstance(bucket, list) else ():
+            if (isinstance(r, dict) and isinstance(r.get("id"), int)
+                    and isinstance(r.get("tracks"), list)):
+                yield r
+
+
 class MoanSubs:
     def __init__(self, cfg, now=time.monotonic):
         self.cfg = cfg
@@ -85,22 +98,34 @@ class MoanSubs:
         req = urllib.request.Request(self.cfg.url + path, data=data,
                                      headers=headers)
         with OPENER.open(req, timeout=TIMEOUT) as r:
-            raw = r.read(MAX_BYTES + 1)
-        if len(raw) > MAX_BYTES:
-            raise ValueError("the reply is too large")
+            raw, until = bytearray(), time.monotonic() + DEADLINE
+            while chunk := r.read1(_CHUNK):
+                raw += chunk
+                if len(raw) > MAX_BYTES:
+                    raise ValueError("the reply is too large")
+                if time.monotonic() > until:
+                    raise TimeoutError("the reply took too long")
         return json.loads(raw)
 
-    def _guarded(self, what, call):
+    def _guarded(self, what, call, gone=()):
         """`call()`, or None. A lookup is a shortcut: failing it only means
-        the video is transcribed as usual."""
+        the video is transcribed as usual. `gone` are the HTTP codes that say
+        something about this one request, not about the server."""
         if self._now() < self._quiet_until:
             return None
         try:
             return call()
         except Exception as e:
+            if getattr(e, "code", None) in gone:
+                log.info("  could not %s MoanSubs: %s", what, e)
+                return None
+            pause = PAUSE
+            asked = (getattr(e, "headers", None) or {}).get("Retry-After") or ""
+            if asked.isdecimal():
+                pause = min(int(asked), MAX_PAUSE)
             log.warning("  could not %s MoanSubs (%s); not asking again for "
-                        "%d min", what, e, PAUSE // 60)
-            self._quiet_until = self._now() + PAUSE
+                        "%d s", what, e, pause)
+            self._quiet_until = self._now() + pause
             return None
 
     def releases(self, path, duration, prints=None):
@@ -128,22 +153,17 @@ class MoanSubs:
         reply = self._guarded("search", lambda: self._request(
             "/api/v1/lookup/batch", body))
         exact, near = {}, {}
-        try:
-            for bucket in (reply or {}).get("results", {}).values():
-                for r in bucket or ():
-                    if r.get("oshash") == mine:
-                        exact[r["id"]] = r
-                        continue
-                    theirs = _phash(r.get("phash"))
-                    if phash is None or theirs is None:
-                        continue
-                    delta = abs(duration * 1000 - r["duration_ms"])
-                    if ((phash ^ theirs).bit_count() <= MAX_DISTANCE
-                            and delta <= MAX_DELTA_MS):
-                        near[r["id"]] = r
-        except (AttributeError, KeyError, TypeError) as e:
-            log.warning("  MoanSubs sent a reply this version cannot read: %r", e)
-            return []
+        for r in _releases_in(reply):
+            if r.get("oshash") == mine:
+                exact[r["id"]] = r
+                continue
+            theirs, ms = _phash(r.get("phash")), r.get("duration_ms")
+            if phash is None or theirs is None or not isinstance(ms, int):
+                continue
+            wanted = round(duration * 1000)
+            if ((phash ^ theirs).bit_count() <= MAX_DISTANCE
+                    and wanted - MAX_DELTA_MS <= ms <= wanted + MAX_DELTA_MS):
+                near[r["id"]] = r
         return [*exact.values(), *near.values()]
 
     def pick(self, releases, lang):
@@ -151,7 +171,9 @@ class MoanSubs:
         a human's work, then what others thought of it."""
         found = []
         for rank, release in enumerate(releases):
-            for t in release.get("tracks") or ():
+            for t in release["tracks"]:
+                if not isinstance(t, dict):
+                    continue
                 base = str(t.get("lang") or "").split("-")[0].lower()
                 if (not base or not isinstance(t.get("id"), int)
                         or not langs.same_language(base, lang)
@@ -171,7 +193,7 @@ class MoanSubs:
     def fetch(self, track, duration):
         """The track's cues, or None if it cannot be used."""
         reply = self._guarded("download from", lambda: self._request(
-            f"/api/v1/subtitles/{track['id']}"))
+            f"/api/v1/subtitles/{track['id']}"), gone=(404, 410))
         body = reply.get("body") if isinstance(reply, dict) else None
         cues = subtitles.parse(body) if isinstance(body, str) else []
         if not cues:

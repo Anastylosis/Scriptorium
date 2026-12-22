@@ -13,7 +13,8 @@ What behaves differently without touching anything:
 
 - **A folder-mode marker must be empty.** A `subs.en` with text in it is now
   ignored, and the log names it: files such as `subs.rar` were being read as
-  language requests. Empty it with `: > subs.en`.
+  language requests. Until you empty it with `: > subs.en`, its videos are
+  redone in the `WATCH_LANGS` language, so check for these first.
 - **`ANNOTATE_SECONDS` below 0.2 and a negative `ANNOTATE_GAP` stop the
   container at startup.** They silently left out the marker. Use
   `ANNOTATE=none` for no marker.

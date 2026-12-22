@@ -317,3 +317,45 @@ def test_a_marker_that_could_not_be_shown_is_refused(env):
 
 def test_unwritable_is_still_a_block():
     assert issubclass(outcomes.Unwritable, outcomes.Blocked)
+
+
+def refuse_writes(monkeypatch):
+    """The probe passes, the subtitle does not: a nearly full disk."""
+    real = subtitles.write_text
+
+    def write(text, dest):
+        if str(dest).endswith(".srt"):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(text, dest)
+    monkeypatch.setattr(subtitles, "write_text", write)
+
+
+def test_a_late_write_failure_backs_off_and_then_fails(tmp_path, monkeypatch):
+    v = video(tmp_path / "m" / "a.mp4")
+    refuse_writes(monkeypatch)
+    w = folder_worker(tmp_path / "m", tmp_path / "s", RETRY_TRANSIENT="2")
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    for _ in range(3):
+        w.run()
+    assert len(w.models.transcribed) == 1          # waiting out the backoff
+    for _ in range(4):
+        clock[0] += worker_mod.RETRY_MAX
+        w.run()
+    assert len(w.models.transcribed) == 3
+    assert w.library.ledger.entries[str(v)]["result"] == "failed"
+
+
+def test_a_late_write_failure_does_not_hold_up_a_healthy_folder(tmp_path,
+                                                                monkeypatch):
+    client = Stash([scene("1", video(tmp_path / "a" / "x.mp4")),
+                    scene("2", video(tmp_path / "b" / "y.mp4"))])
+    real = subtitles.write_text
+
+    def write(text, dest):
+        if dest.parent.name == "a":
+            raise OSError(errno.EDQUOT, "Quota exceeded")
+        return real(text, dest)
+    monkeypatch.setattr(subtitles, "write_text", write)
+    stash_worker(client).run()
+    assert client.updates == [("2", ["d"])]

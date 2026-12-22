@@ -256,3 +256,96 @@ def test_a_dry_run_downloads_nothing(tmp_path, server):
 def test_an_unknown_mode_is_refused():
     with pytest.raises(config.ConfigError):
         config.from_env({"MOANSUBS": "yes"})
+
+
+@pytest.mark.parametrize("tracks", [{"a": 1}, "abc", 5, ["x", None], None])
+def test_odd_tracks_do_not_fail_the_scene(tmp_path, server, tracks):
+    v = big(tmp_path / "a.mp4")
+    server.add(1, moansubs.oshash(v))
+    server.releases[0]["tracks"] = tracks
+    client = Stash([scene("1", v)])
+    w = stash_worker(client, **env(server))
+    w.run()
+    assert w.models.transcribed == ["a.mp4"] and client.updates == [("1", ["d"])]
+
+
+@pytest.mark.parametrize("ms", [None, "x", 10 ** 400])
+def test_one_odd_release_does_not_hide_the_exact_one(tmp_path, server, ms):
+    v = big(tmp_path / "a.mp4")
+    server.add(1, phash=f"{PHASH:x}", duration_ms=ms, tracks=[{"id": 4}])
+    server.add(2, moansubs.oshash(v), tracks=[{"id": 5}])
+    stash_worker(Stash([with_prints("1", v, moansubs.oshash(v), f"{PHASH:x}")]),
+                 **env(server)).run()
+    assert server.downloads == ["/api/v1/subtitles/5"]
+
+
+def _error(code, headers=None):
+    import io
+    import urllib.error
+    return urllib.error.HTTPError("u", code, "no", headers or {}, io.BytesIO())
+
+
+@pytest.mark.parametrize("code, headers, quiet", [
+    (410, None, 0), (404, None, 0), (429, {"Retry-After": "7"}, 7),
+    (429, {"Retry-After": "999999"}, moansubs.MAX_PAUSE), (500, None, 600)])
+def test_a_withdrawn_track_is_not_an_outage(monkeypatch, code, headers, quiet):
+    m = moansubs.MoanSubs(config.from_env({"MOANSUBS": "any"}).moansubs,
+                          now=lambda: 100.0)
+
+    def fail(path, body=None):
+        raise _error(code, headers)
+    monkeypatch.setattr(m, "_request", fail)
+    assert m.fetch({"id": 5}, 60.0) is None
+    assert max(0, m._quiet_until - 100) == quiet
+
+
+def test_a_reply_that_only_trickles_is_given_up_on(server, monkeypatch):
+    monkeypatch.setattr(moansubs, "DEADLINE", -1)
+    m = moansubs.MoanSubs(config.from_env(env(server)).moansubs)
+    with pytest.raises(TimeoutError):
+        m._request("/api/v1/lookup/batch", {})
+
+
+@pytest.mark.parametrize("regenerate", ["never", "if-ours", "always"])
+def test_other_languages_are_translated_from_the_human_transcript(
+        tmp_path, server, regenerate):
+    v = big(tmp_path / "a.mp4")
+    server.add(1, moansubs.oshash(v), tracks=[{"id": 5}])
+    w = stash_worker(Stash([scene("1", v, "t-ja", "t-en")]),
+                     **env(server, OLLAMA_URL="http://x", REGENERATE=regenerate))
+    sent = []
+
+    def translate(cues, src, dst, **kw):
+        sent.extend(c[2] for c in cues)
+        return cues
+    w.ollama.translate = translate
+    w.run()
+    assert sent == ["by hand"] and w.models.transcribed == []
+    assert subtitles.MARKER not in (tmp_path / "a.en.srt").read_text()
+
+
+def test_an_old_sidecar_does_not_outlive_its_text(tmp_path, server):
+    v = big(tmp_path / "a.mp4")
+    server.add(1, moansubs.oshash(v), tracks=[{"id": 5}])
+    old = tmp_path / "a.en.srt"
+    old.write_text(f"1\n00:00:01,000 --> 00:00:02,000\n{subtitles.MARKER}\n")
+    subtitles.sidecar_for(old).write_text("{}")
+    stash_worker(Stash([scene("1", v)]),
+                 **env(server, REGENERATE="if-ours")).run()
+    assert "by hand" in old.read_text()
+    assert not subtitles.sidecar_for(old).exists()
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_a_replaced_video_loses_the_fetched_subtitle(tmp_path, server, edited):
+    v = big(tmp_path / "m" / "a.mkv")
+    server.add(1, moansubs.oshash(v), tracks=[{"id": 5}])
+    folder_worker(tmp_path / "m", tmp_path / "s", **env(server)).run()
+    sub = v.with_name("a.en.srt")
+    if edited:
+        sub.write_text(sub.read_text() + "2\n00:00:05,000 --> 00:00:06,000\nmine\n")
+    v.write_bytes(b"another video entirely" * 9000)
+    w = folder_worker(tmp_path / "m", tmp_path / "s", **env(server))
+    w.run()
+    assert ("by hand" in sub.read_text()) is edited
+    assert w.library.poll() == []

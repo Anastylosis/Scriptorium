@@ -34,6 +34,12 @@ class Unwritable(Blocked):
     starve the rest."""
 
 
+class WriteFailed(Unwritable):
+    """The destination refused the subtitle once it was made. Asking again
+    costs a whole transcription, so it is retried with a backoff and then
+    recorded as failed, unlike a directory known to be shut beforehand."""
+
+
 class Target(NamedTuple):
     lang: str
     action: str
