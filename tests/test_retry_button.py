@@ -48,6 +48,7 @@ def test_stash(tmp_path):
     press(w)
     w.run()
     assert w.models.transcribed == ["a.mp4"]
+    assert set(client.updates[-2][1]) == {"t-en", "mine"}
     assert set(client.updates[-1][1]) == {"d", "mine"}
     assert w.history.search(failed=True)[0][2] == ""
 
@@ -151,3 +152,98 @@ def test_the_queue_is_named_while_it_is_worked_through(tmp_path):
     w.run()
     assert seen == [["1.mp4", "2.mp4"], ["2.mp4"], []]
     assert w.store.snapshot()["health"]["library"]["ok"] is True
+
+
+def test_a_scene_redone_since_the_button_was_pressed_is_not_done_twice(tmp_path):
+    client = Stash([scene("1", video(tmp_path / "a.mp4"))])
+    w = stash_worker(client, REGENERATE="if-ours")
+    fails_once(w)
+    w.run()
+    client.scenes["1"]["tags"] = [{"id": "t-en"}]          # by hand
+    real = w.process_scene
+
+    def pressed_meanwhile(s):
+        press(w)
+        return real(s)
+    w.process_scene = pressed_meanwhile
+    w.run()
+    w.process_scene = real
+    w.run()
+    assert w.models.transcribed == ["a.mp4"]
+    assert client.updates[-1] == ("1", ["d"])
+
+
+def test_a_button_pressed_mid_queue_does_not_wait_for_its_end(tmp_path):
+    client = Stash([scene(str(i), video(tmp_path / f"{i}.mp4")) for i in range(3)])
+    w = stash_worker(client)
+    fails_once(w)
+    real, tagged = w.process_scene, []
+
+    def spy(s):
+        if s["id"] == "1":
+            press(w)
+        tagged.append([t["id"] for t in client.scenes["0"]["tags"]])
+        return real(s)
+    w.process_scene = spy
+    w.run()
+    assert tagged == [["t-en"], ["f"], ["t-en"]]
+
+
+def test_a_retry_that_fails_again_or_is_withdrawn_can_be_pressed_again(tmp_path):
+    client = Stash([scene("1", video(tmp_path / "a.mp4"))])
+    w = stash_worker(client)
+    w.process_scene = lambda s: outcomes.failed("broken")
+    w.run()
+    press(w)
+    w.run()
+    press(w)
+    w._apply_retries()
+    assert w.history.search()[0][2] == "asked"
+    client.scenes["1"]["tags"] = []
+    w.run()
+    assert w.history.search()[0][2] == "retry"
+
+
+def test_an_error_mid_queue_leaves_the_rest_counted(tmp_path):
+    client = Stash([scene(str(i), video(tmp_path / f"{i}.mp4")) for i in range(3)])
+    w = stash_worker(client)
+
+    def stop(s):
+        raise outcomes.Blocked("model will not load")
+    w.process_scene = stop
+    assert w.run() == 1
+    snap = w.store.snapshot()
+    assert snap["queue"] == 3 and len(snap["upcoming"]) == 3
+
+
+def test_a_long_list_of_held_scenes_is_cut_but_counted(tmp_path):
+    client = Stash([scene(str(i), video(tmp_path / f"{i}.mp4")) for i in range(70)])
+    w = stash_worker(client)
+    w.process_scene = lambda s: transient()
+    w.run()
+    snap = w.store.snapshot()
+    assert (len(snap["held"]), snap["held_count"], snap["retry_waiting"]) == (50, 70, 70)
+
+
+def test_a_ledger_that_cannot_be_saved_does_not_retry_in_secret(tmp_path,
+                                                               monkeypatch):
+    v = video(tmp_path / "m" / "a.mp4")
+    w = folder_worker(tmp_path / "m", tmp_path / "s")
+    fails_once(w)
+    w.run()
+
+    def full():
+        raise OSError("disk full")
+    monkeypatch.setattr(w.library.ledger, "save", full)
+    press(w)
+    w._apply_retries()
+    assert "disk full" in w.store.snapshot()["poll_note"]
+    assert "again" not in w.library.ledger.entries[str(v)]
+
+
+def test_the_history_reaches_back_a_thousand_scenes(tmp_path):
+    rows = [json.dumps({"id": str(i), "title": f"clip{i}"}) for i in range(1000)]
+    (tmp_path / "history.jsonl").write_text("\n".join(rows) + "\n")
+    h = History(tmp_path, "stash")
+    h.load()
+    assert len(h.search("clip0")) == 1 and len(h.recent()) == 100

@@ -5,13 +5,14 @@ existing subtitles carry over between the versions below unless noted.
 
 ## 0.13
 
-The status page is new; nothing about subtitles, tags or the ledger changes.
+The status page is new; nothing about subtitles or tags changes, and you can go back to 0.12.
 
 - **`HTTP_PASSWORD` is new and off by default.** If you set it and have your
   own health check or monitoring on `/json`, point it at `/healthz` or give it
   the password.
 - **The page's "finished" list is now a searchable history.** `/json` still has
-  `completed`, and gains `upcoming`, `held` and `health`.
+  `completed`, and gains `upcoming`, `held`, `held_count` and `health`.
+- **The log hides credentials and queries in URLs**, as the page shows the log.
 - **Retry** appears only beside failures recorded by 0.13 or later.
 
 ## 0.12

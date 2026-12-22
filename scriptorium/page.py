@@ -7,7 +7,7 @@ the ones that changed. Every value is escaped here, on the server.
 
 import html
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import __version__, settings
@@ -164,15 +164,16 @@ def _due(held):
 def _queue(st):
     out = []
     held, coming = st["held"], st["upcoming"][:QUEUED]
+    count = max(st["held_count"], len(held))
     if held:
-        out.append(f"<h3>{_scenes(len(held))} held back</h3>"
+        out.append(f"<h3>{_scenes(count)} held back</h3>"
                    '<ol class="list">')
         for h in held:
             tries = (f', retry {h["tries"]} of {h["budget"]}' if h["budget"] else "")
             out.append(f'<li><span class="what">{esc(h["title"])}</span>'
                        f'<span class="aside">{_due(h)}</span>'
                        f'<span class="why">{esc(h["why"])}{tries}</span></li>')
-        out.append("</ol>")
+        out.append("</ol>" + _more(count - len(held)))
     if coming:
         if held:
             out.append("<h3>next</h3>")
@@ -186,11 +187,15 @@ def _queue(st):
 
 # -- history ---------------------------------------------------------------
 
-def _when(at):
+def _parsed(at):
     try:
-        t = datetime.strptime(at, "%Y-%m-%dT%H:%M:%S%z").astimezone()
+        return _when(datetime.strptime(at, "%Y-%m-%dT%H:%M:%S%z"))
     except (TypeError, ValueError):
         return ""
+
+
+def _when(t):
+    t = t.astimezone()
     now = datetime.now().astimezone()
     if t.date() == now.date():
         return t.strftime("%H:%M")
@@ -214,11 +219,12 @@ def _found(history, query):
                      f'<input type="hidden" name="key" value="{key}">'
                      f'<button id="r-{key}">Retry</button></form>')
         elif state == "asked":
-            again = '<span class="again aside">will be tried again</span>'
+            again = (f'<span class="again aside" id="r-{key}" tabindex="-1">'
+                     'will be tried again</span>')
         out.append(
             f'<li{"" if e.get("ok") else " class=failed"}>'
             f'<span class="what">{esc(e.get("title") or e.get("id"))}</span>'
-            f'<time class="aside">{_when(e.get("at"))}</time>'
+            f'<time class="aside">{_parsed(e.get("at"))}</time>'
             f'<span class="why">{esc(e.get("summary") or "")}</span>{again}</li>')
     out.append("</ol>")
     if len(shown) < len(rows):
@@ -259,7 +265,7 @@ def _connections(st, cfg):
         if seen is None:
             text = "not used yet"
         else:
-            when = time.strftime("%H:%M", time.localtime(seen["at"]))
+            when = _when(datetime.fromtimestamp(seen["at"], UTC))
             text = (f'<span class="ok">working</span>, last used {when}' if seen["ok"]
                     else f'<span class="bad">failed</span> at {when}: '
                          f'{esc(seen["detail"])}')

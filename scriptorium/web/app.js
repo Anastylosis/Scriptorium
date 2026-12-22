@@ -10,12 +10,15 @@
   const lost = document.getElementById("lost");
   let timer = 0;
   let turn = 0;
+  let noteUntil = 0;
 
   document.documentElement.classList.add("js");
 
   function swap(id, html) {
     const el = document.getElementById(id);
     if (!el || shown[id] === html) return;
+    // The worker clears its note as soon as it has acted on it.
+    if (id === "note" && Date.now() < noteUntil) return;
     const picked = getSelection();
     if (!picked.isCollapsed && el.contains(picked.anchorNode)) return;
     const focused = el.contains(document.activeElement) && document.activeElement.id;
@@ -30,7 +33,9 @@
     if (!document.hidden) {
       try {
         const r = await fetch(at(body.dataset.live + location.search),
-          { cache: "no-store", signal: AbortSignal.timeout(10000) });
+          { cache: "no-store", signal: AbortSignal.timeout?.(10000) });
+        // An older version answers here after a rollback: get its page.
+        if (r.status === 404) return location.reload();
         if (!r.ok) throw new Error(r.status);
         const got = await r.json();
         if (mine !== turn) return;
@@ -62,6 +67,7 @@
       note.textContent = "Scriptorium did not answer";
     }
     delete shown.note;
+    noteUntil = Date.now() + 6000;
     tick();
   });
 
@@ -70,7 +76,7 @@
     const search = () => {
       const q = new URLSearchParams();
       for (const [k, v] of new FormData(form)) if (v) q.set(k, v);
-      history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : ""));
+      history.replaceState(null, "", location.pathname + (`${q}` && `?${q}`));
       tick();
     };
     form.addEventListener("input", () => {

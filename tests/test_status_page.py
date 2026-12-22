@@ -332,7 +332,7 @@ def test_a_control_press_redirects_rather_than_answering_with_the_page(server):
     # would have the browser re-fire the POST every five seconds.
     port, _, _ = server
     code, location, _ = call(port, "POST", "/poll")
-    assert (code, location) == (303, "/")
+    assert (code, location) == (303, "./")
 
 
 def test_a_cross_site_post_cannot_drive_the_worker(server):
@@ -373,6 +373,7 @@ def test_an_unknown_control_is_a_404(server):
     ({"Origin": "null"}, 403),
     ({"Host": "nas:8088", "Origin": "http://nas:8088"}, 303),
     ({"Origin": "https://subs.test", "X-Forwarded-Host": "subs.test"}, 303),
+    ({"Origin": "https://subs.test", "X-Forwarded-Host": "subs.test, in"}, 303),
 ])
 def test_a_post_must_come_from_this_page(server, headers, code):
     port, control, _ = server
@@ -510,7 +511,7 @@ def test_a_password_closes_every_page(served, path):
 
 
 @pytest.mark.parametrize("given", [
-    "Basic", "Basic !!!", "Basic YW55", "Bearer s3cret", "Basic YW55Og=="])
+    "Basic", "Basic !!!", "Basic YW55", "Basic \xff\xfe", "Bearer s3cret", "Basic YW55Og=="])
 def test_a_wrong_password_is_refused(served, monkeypatch, given):
     monkeypatch.setattr(status.time, "sleep", lambda s: None)
     port, control = served({"HTTP_PASSWORD": "s3cret"})
@@ -531,8 +532,10 @@ def test_the_health_check_needs_no_password_and_says_nothing(served):
     assert call(port, "GET", "/healthz") == (200, None, b"ok\n")
 
 
-def test_the_settings_page_shows_no_secret(served):
-    env = {"STASH_API_KEY": "hush-1", "LLM_API_KEY": "hush-2",
+@pytest.mark.parametrize("mode", [
+    {}, {"COVE_URL": "http://cove"}, {"WATCH_DIRS": "/media"}])
+def test_the_settings_page_shows_no_secret(served, mode):
+    env = {**mode, "STASH_API_KEY": "hush-1", "LLM_API_KEY": "hush-2",
            "HTTP_PASSWORD": "hush-3", "COVE_API_TOKEN": "hush-4",
            "LLM_URL": "http://me:hush-5@llm.test/v1?key=hush-6"}
     port, _ = served(env)
@@ -541,3 +544,23 @@ def test_the_settings_page_shows_no_secret(served):
         assert b"hush" not in body
     assert b"http://***@llm.test/v1?***" in call(
         port, "GET", "/settings", headers=basic("hush-3"))[2]
+
+
+@pytest.mark.parametrize("path", ["/status", "/settings"])
+def test_an_extra_slash_leads_to_the_page_its_links_work_on(served, path):
+    port, _ = served()
+    assert call(port, "GET", path + "/?q=a")[:2] == (302, f"..{path}?q=a")
+
+
+def test_a_broken_url_does_not_take_the_settings_page_down(served):
+    port, _ = served({"LLM_URL": "http://[bad"})
+    assert call(port, "GET", "/settings")[0] == 200
+
+
+def test_the_live_reply_names_the_version(server):
+    assert json.loads(call(server[0], "GET", "/live")[2])["version"] == "0.0.0"
+
+
+def test_all_scenes_held_back_are_counted_not_only_those_listed():
+    html = page(held=[held()], held_count=120)
+    assert ">120</span> scenes held back" in html and "and 119 more" in html

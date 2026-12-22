@@ -191,6 +191,8 @@ class Worker:
         self._retries = {}
         # scene id -> (title, why it is waiting), for the status page
         self._waiting = {}
+        # scene id -> the history entry a retry button asked for again
+        self._reasked = {}
         self._unreachable = []
         # scene id -> {subtitle an unfinished attempt wrote: its own stat},
         # so the retry does not take its own files for a sibling's. Each is
@@ -889,22 +891,37 @@ class Worker:
             upcoming=[{"id": s["id"], "title": self._title(s),
                        "targets": self.library.targets_for(s)}
                       for s in coming[:LISTED]],
-            held=held[:LISTED])
+            held=held[:LISTED], held_count=len(held))
 
     def _apply_retries(self):
-        """Hand over what the status page's retry buttons asked for."""
+        """Hand over what the status page's retry buttons asked for. True if
+        one could not be, which the page's note then says."""
+        failed = False
         for entry in self.control.take_retries():
+            # Redone since the button was pressed, while this scene or an
+            # earlier one was in hand: asking again would do it twice.
+            if not self.history.is_latest(entry):
+                continue
             sid, name = entry["id"], entry.get("title") or entry["id"]
             try:
                 if sid in self._retries:
                     self._retries[sid] = (self._retries[sid][0], self._now())
                 else:
                     self.library.retry(entry)
+                self._reasked[sid] = entry
                 log.info("trying %s again, as asked on the status page", name)
             except Exception as e:
                 self.history.not_asked(entry)
                 log.error("could not queue %s again: %s", name, e)
                 self.store.update(poll_note=f"could not queue {name} again: {e}")
+                failed = True
+        return failed
+
+    def _forget_withdrawn(self, scenes):
+        """Offer the button again where the new request was taken back."""
+        ids = {s["id"] for s in scenes}
+        for sid in [k for k in self._reasked if k not in ids]:
+            self.history.not_asked(self._reasked.pop(sid))
 
     def _hold(self, scene):
         """Remember what this unfinished attempt wrote, for the next one."""
@@ -940,10 +957,12 @@ class Worker:
                 self.store.update(status="paused", next_poll=None)
                 self.control.sleep(1.0)
                 continue
-            self.store.update(poll_note=None)
-            self._apply_retries()
+            keep_note = self._apply_retries()
             try:
                 scenes = self.library.poll()
+                self._forget_withdrawn(scenes)
+                if not keep_note:
+                    self.store.update(poll_note=None)
                 self.publish_requests()
                 self.store.health("library", True)
             except Exception as e:
@@ -1086,6 +1105,8 @@ class Worker:
             # Also covers breaking out of the loop for pause or stop, so a
             # written caption is never left unregistered.
             self.library.flush(pending_scans)
+            if blind:
+                left = [s for s in scenes[i:] if s["id"] not in self._retries]
             self._publish_queue(left)
             if self._unreachable:
                 log.error("%d scene(s) left queued: the folder holding them is "

@@ -3,10 +3,8 @@
 tests/test_settings.py fails when a variable config.py reads is missing here.
 """
 
-import re
-from urllib.parse import urlsplit, urlunsplit
-
 from . import config
+from .logsetup import redact
 
 # Shown as set or not set, never as their value.
 SECRETS = frozenset({"STASH_API_KEY", "COVE_API_TOKEN", "LLM_API_KEY",
@@ -78,16 +76,6 @@ def _at(cfg, path):
     return cfg
 
 
-def redact(text):
-    """`text` without the credentials a URL in it may carry."""
-    return re.sub(r"(?<=://)[^/\s@]*@", "***@", str(text))
-
-
-def _url(value):
-    parts = urlsplit(value)
-    return redact(urlunsplit(parts._replace(query="***" if parts.query else "")))
-
-
 def _shown(name, value):
     if name in SECRETS:
         return "set" if value else "not set"
@@ -98,7 +86,7 @@ def _shown(name, value):
     if isinstance(value, list):
         return ", ".join(value)
     if name.endswith("_URL"):
-        return _url(value)
+        return redact(value)
     return str(value)
 
 

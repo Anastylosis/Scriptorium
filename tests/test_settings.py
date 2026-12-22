@@ -63,3 +63,21 @@ def test_connections_say_what_happened_last():
 def test_a_service_that_is_off_is_not_listed():
     html = connections({}, library=(True,))
     assert "MoanSubs" not in html and "Translation" not in html
+
+
+@pytest.mark.parametrize("url", [
+    "http://u:hush@h:1/x", "http://u:hush@hush@h/x", "http://u:pa/hush@h",
+    "http://h/x?key=hush", "http://h/x?k=1#frag=hush", "http://h/#hush"])
+def test_nothing_hidden_in_a_url_is_shown(url):
+    import logging
+
+    from scriptorium import logsetup
+    line = logsetup.Formatter("%(message)s").format(logging.LogRecord(
+        "x", 20, "", 0, "could not reach <%s>: refused", (url,), None))
+    assert "hush" not in line and line.endswith(": refused")
+    assert "hush" not in settings.redact(url)
+
+
+def test_an_ordinary_url_is_left_alone():
+    for text in ("Stash at http://stash:9999", "a@b.test", "why? #1"):
+        assert settings.redact(text) == text

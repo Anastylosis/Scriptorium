@@ -191,7 +191,8 @@ the request tag back and takes `subs:failed` off, and in folder mode it reopens
 the video in the ledger. A scene waiting out a retry delay is tried at the next
 poll instead. While a scene is being worked on, the request waits for it to
 finish. Only the latest attempt at a scene has the button, and only if it was
-recorded by 0.13 or later: older entries do not say which tags were asked for.
+recorded by 0.13 or later: older entries do not say which tags were asked for. Scenes are found by their
+id, so use a new `STATE_DIR` when you point Scriptorium at another library.
 
 **Settings** lists every setting in force, with those changed from their
 default standing out, and whether the library, the translation server and
@@ -217,7 +218,7 @@ lookup off. Images with no release tag skip it.
 
 `http://<host>:8088/json` returns the same state as JSON if you'd rather
 poll it from somewhere else. `upcoming` and `held` name at most 50 scenes each;
-`queue` and `retry_waiting` are the full counts. `/healthz` answers `ok` while
+`queue` and `held_count` are the full counts. `/healthz` answers `ok` while
 the page is up, without a password.
 
 `http://<host>:8088/history` returns the last 100 finished scenes as JSON,

@@ -135,7 +135,7 @@ class History:
         return out
 
     def _retryable(self, e):
-        return (not e.get("ok") and bool(self.library)
+        return (not e.get("ok") and bool(e.get("id")) and bool(self.library)
                 and e.get("library") == self.library
                 and (self.library == "folder" or bool(e.get("asked"))))
 
@@ -151,7 +151,14 @@ class History:
                 return e
         return None
 
+    def is_latest(self, entry):
+        """Whether nothing has been recorded for that video since."""
+        key = key_of(entry)
+        with self._lock:
+            return next((e is entry for e in reversed(self._recent)
+                         if key_of(e) == key), False)
+
     def not_asked(self, entry):
-        """The retry could not be passed on: offer it once more."""
+        """The retry came to nothing: offer it once more."""
         with self._lock:
             self._again.discard(key_of(entry))

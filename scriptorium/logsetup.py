@@ -6,6 +6,7 @@ from a handler, would deadlock the worker against the HTTP thread.
 """
 
 import logging
+import re
 import sys
 import threading
 from collections import deque
@@ -14,12 +15,19 @@ FORMAT = "[%(asctime)s] %(message)s"
 DATEFMT = "%Y-%m-%d %H:%M:%S"
 
 
+def redact(text):
+    """`text` without what a URL in it may hide: a user and password, a query
+    or a fragment. Up to the last @, as a password can hold an @ or a /."""
+    text = re.sub(r"(?<=://)\S*@", "***@", str(text))
+    return re.sub(r"(://[^\s?#]*[?#])[^\s>\"')]+", r"\1***", text)
+
+
 class Formatter(logging.Formatter):
-    """Escapes what UTF-8 cannot carry: a filename that is not valid UTF-8
+    """Hides credentials in URLs, as the status page shows the log. Escapes what UTF-8 cannot carry: a filename that is not valid UTF-8
     arrives as lone surrogates, which stdout and the status page refuse."""
 
     def format(self, record):
-        return (super().format(record).encode("utf-8", "backslashreplace")
+        return (redact(super().format(record)).encode("utf-8", "backslashreplace")
                 .decode("utf-8"))
 
 

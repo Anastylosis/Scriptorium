@@ -242,7 +242,11 @@ class Ledger:
         e = self.entries.get(str(path))
         if e and not e.get("again"):
             e["again"] = True
-            self.save()
+            try:
+                self.save()
+            except Exception:
+                del e["again"]
+                raise
 
     @staticmethod
     def _same(rec, size, mtime):

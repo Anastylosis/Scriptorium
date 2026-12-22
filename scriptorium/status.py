@@ -1,7 +1,6 @@
 """Shared worker state, and the HTTP server that shows and controls it."""
 
 import base64
-import binascii
 import hmac
 import json
 import threading
@@ -10,7 +9,8 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlsplit
 
-from . import __version__, page, settings
+from . import __version__, page
+from .logsetup import redact
 
 MAX_FORM = 4096
 
@@ -34,6 +34,7 @@ class Store:
             # The first scenes in line, and those held back, with why and when.
             "upcoming": [],
             "held": [],
+            "held_count": 0,
             # service -> {"ok", "detail", "at"} from the last time it was used
             "health": {},
             "scene": None,
@@ -61,7 +62,7 @@ class Store:
             self._state.update(kw)
 
     def health(self, service, ok, detail=""):
-        seen = {"ok": ok, "detail": settings.redact(detail)[:300],
+        seen = {"ok": ok, "detail": redact(detail)[:300],
                 "at": time.time()}
         with self._lock:
             # A new dict: snapshot() hands the old one to the HTTP thread.
@@ -115,7 +116,7 @@ def make_handler(store, ring, control, history=None, cfg=None):
             if scheme.lower() == "basic":
                 try:
                     given = base64.b64decode(given, validate=True).partition(b":")[2]
-                except binascii.Error:
+                except ValueError:
                     given = b""
                 if hmac.compare_digest(given, password.encode()):
                     return True
@@ -137,6 +138,15 @@ def make_handler(store, ring, control, history=None, cfg=None):
             if not self._known():
                 return
             query = dict(parse_qsl(url.query))
+            # The page's links are relative, for a proxy that serves it under
+            # a path, so an extra slash would break every one of them.
+            if url.path in ("/status/", "/settings/"):
+                self.send_response(302)
+                self.send_header("Location", f"..{path}"
+                                 + (f"?{url.query}" if url.query else ""))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             if path in ("", "/status"):
                 body = page.render(store, ring, control.paused, history, query)
                 self._send(200, body.encode("utf-8", "backslashreplace"), _HTML)
@@ -188,8 +198,8 @@ def make_handler(store, ring, control, history=None, cfg=None):
             # another site cannot set it.
             origin = self.headers.get("Origin")
             if origin is not None and urlsplit(origin).netloc.lower() not in {
-                    (self.headers.get(h) or "").strip().lower()
-                    for h in ("Host", "X-Forwarded-Host")} - {""}:
+                    name.strip().lower() for h in ("Host", "X-Forwarded-Host")
+                    for name in (self.headers.get(h) or "").split(",")} - {""}:
                 self.send_error(403, "cross-site requests are not accepted")
                 return
             if path == "/poll":
@@ -213,7 +223,7 @@ def make_handler(store, ring, control, history=None, cfg=None):
             else:
                 # 303 so the meta-refresh on the status page cannot re-fire it.
                 self.send_response(303)
-                self.send_header("Location", "/")
+                self.send_header("Location", "./")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
 
