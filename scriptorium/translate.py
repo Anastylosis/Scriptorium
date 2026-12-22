@@ -10,7 +10,7 @@ import re
 import urllib.error
 import urllib.request
 
-from .langs import name_of
+from .langs import name_of, same_language
 from .opener import OPENER
 
 log = logging.getLogger(__name__)
@@ -67,6 +67,67 @@ def resolve_mode(cfg) -> str:
         return cfg.mode
     name = cfg.model.lower()
     return "lines" if any(k in name for k in SPECIALIST_HINTS) else "json"
+
+
+_GLOSSARY_LINE = re.compile(r"^(?:([a-z]{2,3})\s*:\s+)?([^=]+?)\s*=\s*(.+)$",
+                            re.IGNORECASE)
+
+
+def read_glossary(path):
+    """[(language or None, source, translation)] from a text file.
+
+    One `source = translation` a line; `fr: source = translation` is for that
+    target only. Blank lines and `#` comments are skipped."""
+    out = []
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            m = _GLOSSARY_LINE.match(line)
+            if m is None:
+                log.warning("%s line %d is not `source = translation`, "
+                            "skipping it", path, n)
+                continue
+            lang = m.group(1)
+            out.append((lang and lang.lower(), m.group(2).strip(), m.group(3).strip()))
+    return out
+
+
+def _mentions(term, text):
+    """Whether `term` is in `text` as a word. Scripts written without spaces
+    have no word edges to look for."""
+    edge = r"(?<!\w){}(?!\w)" if term.isascii() else "{}"
+    return re.search(edge.format(re.escape(term)), text, re.IGNORECASE) is not None
+
+
+class _Hints:
+    """What a request carries besides the lines to translate."""
+
+    def __init__(self, before, glossary, limit):
+        self.before, self.glossary, self.limit = before, glossary, limit
+
+    def after(self, texts, done):
+        """The hints for a line redone alone, `texts` being those before it."""
+        if not self.limit:
+            return self
+        before = [*self.before, *zip(texts, done)][-self.limit:]
+        return _Hints(before, self.glossary, self.limit)
+
+    def text(self, texts):
+        parts = []
+        joined = "\n".join(texts)
+        terms = [(a, b) for a, b in self.glossary if _mentions(a, joined)]
+        if terms:
+            parts.append("Always translate these terms this way:\n"
+                         + "\n".join(f"- {a} = {b}" for a, b in terms))
+        if self.before:
+            parts.append("The lines just before, already translated. They are "
+                         "context only: do not repeat them.\n"
+                         + "\n".join(f"- {a} = {b}" for a, b in self.before))
+        if not parts:
+            return ""
+        return "\n\n".join(parts) + "\n\nTranslate only this:\n"
 
 
 class Ollama:
@@ -194,16 +255,19 @@ class Ollama:
             raise TranslateError("OLLAMA_URL not set — cannot translate to " + dst)
         src_name, dst_name = name_of(src), name_of(dst)
         mode = resolve_mode(self.cfg)
+        glossary = self._glossary(dst)
         batch_size = self.cfg.batch
         out = []
 
         for i in range(0, len(cues), batch_size):
             batch = cues[i:i + batch_size]
             texts = [c[2].replace("\n", " ").strip() for c in batch]
-            if mode == "json":
-                lines = self._batch_json(texts, src, dst, src_name, dst_name, i)
-            else:
-                lines = self._batch_lines(texts, src, dst, src_name, dst_name, i)
+            n = self.cfg.context
+            before = [(c[2].replace("\n", " ").strip(), o[2])
+                      for c, o in zip(cues[max(0, i - n):i], out[max(0, i - n):])]
+            hints = _Hints(before, glossary, n)
+            batch_of = self._batch_json if mode == "json" else self._batch_lines
+            lines = batch_of(texts, src, dst, src_name, dst_name, i, hints)
             for (start, end, _), text in zip(batch, lines):
                 out.append((start, end, text or ""))
             done = min(i + batch_size, len(cues))
@@ -212,13 +276,25 @@ class Ollama:
             log.info("  translated %d/%d lines", done, len(cues))
         return out
 
-    def _batch_json(self, texts, src, dst, src_name, dst_name, offset):
+    def _glossary(self, dst):
+        if not self.cfg.glossary:
+            return []
+        # Read each time, so an edit needs no restart.
+        try:
+            entries = read_glossary(self.cfg.glossary)
+        except OSError as e:
+            log.warning("translating without the glossary: %s", e)
+            return []
+        return [(term, to) for lang, term, to in entries
+                if lang is None or same_language(lang, dst)]
+
+    def _batch_json(self, texts, src, dst, src_name, dst_name, offset, hints):
         prompt = (
             f"Translate these {src_name} subtitle lines into {dst_name}.\n"
             f"They are consecutive lines of one conversation — use that context.\n"
             f"Keep each translation about the same length so it fits on screen.\n"
             f"Return ONLY a JSON object with the same keys and translated values.\n\n"
-            + json.dumps({str(n): t for n, t in enumerate(texts)}, ensure_ascii=False)
+            + hints.text(texts) + json.dumps({str(n): t for n, t in enumerate(texts)}, ensure_ascii=False)
         )
         try:
             got = json.loads(strip_think(self.chat(prompt, json_format=True)))
@@ -237,16 +313,17 @@ class Ollama:
                 if got:
                     log.info("  batch at %d: no usable line %d, retrying it alone",
                              offset, n)
-                out.append(self._single(t, src, dst, src_name, dst_name, offset + n))
+                out.append(self._single(t, src, dst, src_name, dst_name,
+                                        offset + n, hints.after(texts[:n], out)))
         return out
 
-    def _batch_lines(self, texts, src, dst, src_name, dst_name, offset):
+    def _batch_lines(self, texts, src, dst, src_name, dst_name, offset, hints):
         prompt = (
             f"You are a professional {src_name} ({src}) to {dst_name} ({dst}) "
             f"translator. Translate each numbered line below. Produce only the "
             f"{dst_name} translation, one per line, numbered identically, "
             f"with no commentary.\n\n"
-            + "\n".join(f"{n + 1}. {t}" for n, t in enumerate(texts))
+            + hints.text(texts) + "\n".join(f"{n + 1}. {t}" for n, t in enumerate(texts))
         )
         lines = self._numbered(strip_think(self.chat(prompt)), len(texts))
         if lines is not None:
@@ -256,8 +333,11 @@ class Ollama:
         # batch one line at a time instead.
         log.info("  batch at %d: reply is not lines 1-%d, falling back to per-line",
                  offset, len(texts))
-        return [self._single(t, src, dst, src_name, dst_name, offset + n)
-                for n, t in enumerate(texts)]
+        out = []
+        for n, t in enumerate(texts):
+            out.append(self._single(t, src, dst, src_name, dst_name, offset + n,
+                                    hints.after(texts[:n], out)))
+        return out
 
     @staticmethod
     def _numbered(reply, n):
@@ -283,20 +363,29 @@ class Ollama:
             out.append(m.group(2).strip())
         return out if len(out) == n else None
 
-    def _single(self, text, src, dst, src_name, dst_name, at):
-        prompt = (
-            f"You are a professional {src_name} ({src}) to {dst_name} "
-            f"({dst}) translator. Produce only the {dst_name} "
-            f"translation, without commentary.\n\n{text}"
-        )
-        try:
-            reply = strip_think(self.chat(prompt))
-        except Exception as e:
-            raise TranslateError(f"line at cue {at}: {e}") from e
-        lines = [ln.strip() for ln in reply.splitlines() if ln.strip()]
-        # "Here is the translation:" is not the translation.
-        if len(lines) > 1 and lines[0].endswith((":", "：")):
-            lines = lines[1:]
+    def _single(self, text, src, dst, src_name, dst_name, at, hints=None):
+        def ask(extra):
+            prompt = (
+                f"You are a professional {src_name} ({src}) to {dst_name} "
+                f"({dst}) translator. Produce only the {dst_name} "
+                f"translation, without commentary.\n\n{extra}{text}"
+            )
+            try:
+                reply = strip_think(self.chat(prompt))
+            except Exception as e:
+                raise TranslateError(f"line at cue {at}: {e}") from e
+            lines = [ln.strip() for ln in reply.splitlines() if ln.strip()]
+            # "Here is the translation:" is not the translation.
+            if len(lines) > 1 and lines[0].endswith((":", "：")):
+                lines = lines[1:]
+            return lines
+
+        extra = hints.text([text]) if hints else ""
+        lines = ask(extra)
+        if extra and len(lines) != 1:
+            # Translated the context as well, and nothing says which line is
+            # ours: ask for this one bare.
+            lines = ask("")
         if not lines:
             raise TranslateError(f"line at cue {at}: empty reply")
         return lines[0]

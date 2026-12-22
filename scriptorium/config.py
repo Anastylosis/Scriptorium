@@ -70,6 +70,13 @@ def _batch(env):
     return n
 
 
+def _context(env):
+    n = _int(env, "LLM_CONTEXT", 0)
+    if not 0 <= n <= 50:
+        raise ConfigError(f"LLM_CONTEXT must be between 0 and 50, got {n}")
+    return n
+
+
 def _poll_seconds(env):
     # 0 is a busy loop of Stash queries, not a faster poll.
     n = _int(env, "POLL_SECONDS", 120)
@@ -257,6 +264,9 @@ class OllamaCfg:
     url: str = ""
     model: str = "translategemma:4b"
     batch: int = 20
+    # Lines already translated that are shown again with the next request.
+    context: int = 0
+    glossary: str = ""
     pull: bool = True
     mode: str = "auto"
     api: str = "ollama"
@@ -447,6 +457,8 @@ def _build(env) -> Config:
             model=_get(env, "LLM_MODEL",
                        _get(env, "OLLAMA_MODEL", "translategemma:4b")),
             batch=_batch(env),
+            context=_context(env),
+            glossary=_get(env, "GLOSSARY_FILE", ""),
             pull=_bool(env, "OLLAMA_PULL", True),
             mode=_translate_mode(env),
             api=_llm_api(env),

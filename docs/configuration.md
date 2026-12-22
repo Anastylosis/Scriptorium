@@ -56,6 +56,8 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 | `LLM_API_KEY` | unset | Sent as a bearer token in `openai` mode only. Never logged or shown on the status page |
 | `TRANSLATE_MODE` | `auto` | `json`, `lines`, or auto-detect from model name |
 | `OLLAMA_BATCH` | `20` | Subtitle lines per translation request |
+| `LLM_CONTEXT` | `0` | Lines already translated to show the LLM with each request, 0 to 50 — see [Context and glossary](translation.md#context-and-glossary) |
+| `GLOSSARY_FILE` | unset | A text file of fixed translations — see [Context and glossary](translation.md#context-and-glossary) |
 | `RETRY_TRANSIENT` | `5` | Retries, with backoff from 5 minutes to an hour, for a scene whose LLM could not be reached before it is marked failed. `0` fails it at once — see [If translation fails](translation.md#if-translation-fails) |
 
 ## Output and annotation

@@ -206,6 +206,10 @@ class Worker:
                         "to load on the first scene. CPU is the supported "
                         "configuration.", self.cfg.model.device)
 
+        glossary = self.cfg.ollama.glossary
+        if glossary and not os.path.isfile(glossary):
+            log.warning("WARNING: GLOSSARY_FILE=%s is not a file in this "
+                        "container; translating without it", glossary)
         if self.cfg.ollama.url:
             self._llm_ready = self.ollama.ready()
             if not self._llm_ready:

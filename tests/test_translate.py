@@ -436,3 +436,63 @@ def test_a_batch_cut_off_inside_think_falls_back_and_fails_the_line():
 def test_text_before_an_unclosed_think_block_is_kept():
     from scriptorium.translate import strip_think
     assert strip_think("<think>a</think>Hola<think>cut off") == "Hola"
+
+
+# -- context and glossary --------------------------------------------------
+
+def test_by_default_a_batch_is_sent_bare():
+    client, calls = make(["1. uno", "1. dos", "1. tres"], TRANSLATE_MODE="lines",
+                         OLLAMA_BATCH="1")
+    client.translate(CUES, "en", "es")
+    assert all("context" not in c and "Translate only" not in c for c in calls)
+
+
+@pytest.mark.parametrize("mode, replies", [
+    ("lines", ["1. uno", "1. dos", "1. tres"]),
+    ("json", ['{"0": "uno"}', '{"0": "dos"}', '{"0": "tres"}'])])
+def test_context_carries_the_last_lines_with_their_translation(mode, replies):
+    client, calls = make(replies, TRANSLATE_MODE=mode, OLLAMA_BATCH="1",
+                         LLM_CONTEXT="1")
+    out = client.translate(CUES, "en", "es")
+    assert [c[2] for c in out] == ["uno", "dos", "tres"]
+    assert "context only" not in calls[0]
+    assert "- one = uno" in calls[1]
+    assert "- two = dos" in calls[2] and "one" not in calls[2].split("context only")[1]
+
+
+def test_a_line_redone_alone_gets_the_lines_before_it():
+    client, calls = make(["nonsense", "uno", "dos", "tres"],
+                         TRANSLATE_MODE="lines", LLM_CONTEXT="5")
+    client.translate(CUES, "en", "es")
+    assert "- one = uno\n- two = dos" in calls[3]
+
+
+def test_a_reply_that_translates_the_context_too_is_asked_again_bare():
+    client, calls = make(["nonsense", "uno", "uno\ndos", "dos", "tres"],
+                         TRANSLATE_MODE="lines", LLM_CONTEXT="5")
+    out = client.translate(CUES, "en", "es")
+    assert [c[2] for c in out] == ["uno", "dos", "tres"]
+    assert "context" not in calls[3]
+
+
+def test_the_glossary_sends_only_what_the_lines_mention(tmp_path, caplog):
+    f = tmp_path / "g.txt"
+    f.write_text("# names\nTwo = Dos!\nfr: one = un\nspa: three = TRES\n"
+                 "hre = no\nbroken\n")
+    client, calls = make(["1. uno\n2. dos\n3. tres"], TRANSLATE_MODE="lines",
+                         GLOSSARY_FILE=str(f))
+    client.translate(CUES, "en", "es")
+    assert "- Two = Dos!\n- three = TRES\n" in calls[0]
+    assert "= un\n" not in calls[0] and "hre = no" not in calls[0]
+    assert "line 6" in caplog.text
+
+
+def test_an_unspaced_glossary_term_is_found():
+    from scriptorium.translate import _mentions
+    assert _mentions("花子", "これは花子です")
+
+
+def test_a_missing_glossary_does_not_stop_the_translation(tmp_path):
+    client, _ = make(["1. uno\n2. dos\n3. tres"], TRANSLATE_MODE="lines",
+                     GLOSSARY_FILE=str(tmp_path / "nope"))
+    assert len(client.translate(CUES, "en", "es")) == 3

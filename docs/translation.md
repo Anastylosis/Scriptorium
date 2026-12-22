@@ -124,6 +124,30 @@ the LLM. Set `REUSE_TRANSCRIPT=0` to always transcribe from the audio;
 `REGENERATE=if-ours` implies it for transcripts this tool wrote (a hand-made
 one is still used).
 
+## Context and glossary
+
+Lines go to the LLM in batches of `OLLAMA_BATCH`, and by default a batch knows
+nothing of the one before it, so a name or the tone can change half-way.
+
+`LLM_CONTEXT=5` shows the last five lines, with their translations, ahead of
+each batch. It makes requests a little longer. Small models sometimes answer
+the context as well; such a reply is noticed and the lines are asked for again
+one by one, which is slower, so raise it only as far as it helps.
+
+`GLOSSARY_FILE` names a text file, mounted into the container, of translations
+that must not vary:
+
+```
+# source = translation
+Exampleville = Exampleville
+# only when translating into French
+fr: stepsister = demi-soeur
+```
+
+Only the entries a batch mentions are sent, so a long file costs nothing. It is
+read for each translation, so an edit needs no restart. The LLM is asked to
+follow it, not forced to.
+
 ## If translation fails
 
 The source-language transcript is written *before* the translation step, so a
