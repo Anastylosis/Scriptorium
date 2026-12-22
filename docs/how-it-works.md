@@ -97,6 +97,24 @@ timings are the true ends. Languages written without spaces work the same way.
 This makes transcription slower, so it is off by default; with it off the
 output is unchanged.
 
+## Names
+
+Whisper spells an unfamiliar name however it sounds. Told which names to
+expect, it usually gets them right:
+
+- `HOTWORDS=Anna Example,Exampleville` applies to every video.
+- `HOTWORDS_FROM_LIBRARY=1` adds the performers Stash or Cove lists for the
+  scene being transcribed.
+- In folder mode, a text file called `subs.names` holds names for its folder
+  and everything below, one per line; `<video>.subs.names` holds them for one
+  video. The nearest one wins, as with markers. Adding a file does not redo a
+  video that is already finished.
+
+Off by default, because a hint is also a temptation: Whisper can hear a name
+that was not said. Keep the list to names likely to be spoken. Whisper reads
+only about the first 220 tokens (some 60 names), with `HOTWORDS` first. A cue
+that repeats the whole list, which happens over silence, is dropped.
+
 ## Performance and thread count
 
 Set `THREADS` (default 6) to your **physical performance-core count**, not

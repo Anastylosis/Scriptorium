@@ -147,6 +147,7 @@ def test_a_video_is_shaped_like_a_stash_scene():
         "id": "7", "title": "A",
         "files": [{"path": "/media/a.mp4", "duration": 60.0}],
         "tags": [{"id": "1", "name": ""}],
+        "performers": [],
         "captions": [{"language_code": "eng", "caption_type": "srt"},
                      {"language_code": "en", "caption_type": "vtt"}],
     }

@@ -25,6 +25,8 @@ class Client:
         # Assumed absent until probed: asking for a field this Stash does not
         # have fails the whole query, not just that field.
         self.supports_captions = False
+        # Optional scene fields this Stash has been seen to answer.
+        self.extra_fields = []
         # Dropped to "id" if this Stash rejects it; see find_tagged_scenes.
         self.scene_sort = "path"
 
@@ -83,21 +85,36 @@ class Client:
         entire scene query fail, so this is asked once, cheaply, rather than
         discovered when the queue is first read.
         """
+        why = self._lacks(CAPTION_FIELDS)
+        self.supports_captions = why is None
+        if why:
+            log.info("this Stash does not expose Scene.captions (%s); falling "
+                     "back to checking the filesystem only", why)
+        return self.supports_captions
+
+    def want(self, fields):
+        """Read these scene fields with the queue, if this Stash has them."""
+        why = self._lacks(fields)
+        if why:
+            log.warning("this Stash does not answer `%s` (%s); going on "
+                        "without it", fields, why)
+        elif fields not in self.extra_fields:
+            self.extra_fields.append(fields)
+        return why is None
+
+    def _lacks(self, fields):
+        """Why this Stash will not answer these scene fields, or None."""
         try:
-            self.execute(
-                "query { findScenes(filter: {per_page: 1}) { scenes { "
-                + CAPTION_FIELDS + " } } }")
-            self.supports_captions = True
+            self.execute("query { findScenes(filter: {per_page: 1}) "
+                         "{ scenes { " + fields + " } } }")
+            return None
         except StashError as e:
             # Only a Stash that answers the same query without the field has
             # shown it lacks it; anything else is an outage, and deciding on
-            # one would turn the caption checks off until the next restart.
+            # one would turn the feature off until the next restart.
             self.execute("query { findScenes(filter: {per_page: 1}) "
                          "{ scenes { id } } }")
-            self.supports_captions = False
-            log.info("this Stash does not expose Scene.captions (%s); falling "
-                     "back to checking the filesystem only", str(e)[:120])
-        return self.supports_captions
+            return str(e)[:120]
 
     def find_tagged_scenes(self, tag_ids):
         """The queue, in path order.
@@ -126,6 +143,7 @@ class Client:
         fields = SCENE_FIELDS
         if self.supports_captions:
             fields += " " + CAPTION_FIELDS
+        fields = " ".join([fields, *self.extra_fields])
         # %-interpolated, not an f-string: GraphQL is all braces and every one
         # of them would have to be doubled.
         data = self.execute(

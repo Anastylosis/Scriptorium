@@ -36,6 +36,10 @@ from .tags import AUTO
 log = logging.getLogger(__name__)
 
 MARKER = "subs."
+# `subs.names`, or `<video>.subs.names`: names Whisper should expect, one per
+# line. Not a request, so it is never read as a marker.
+NAMES = "names"
+_NAMES_BYTES = 4096
 # Written into STATE_DIR, never beside the media: it is our bookkeeping, and
 # a media folder should hold what a player can use.
 LEDGER_NAME = "ledger.json"
@@ -410,6 +414,7 @@ class FolderLibrary:
         """(scenes to do, every video path seen under this root)."""
         cfg = self.cfg.watch
         inherited = {str(root.parent): list(cfg.langs)}
+        names = {}
         found, seen = [], set()
         for dirpath, dirnames, filenames in os.walk(root):
             # A dotted directory is somebody's metadata, not a library.
@@ -421,6 +426,8 @@ class FolderLibrary:
             wanted = here or inherited.get(os.path.dirname(dirpath),
                                            list(cfg.langs))
             inherited[dirpath] = wanted
+            names[dirpath] = (self._names(dirpath, MARKER + NAMES, filenames)
+                              or names.get(os.path.dirname(dirpath), []))
 
             for name in sorted(filenames):
                 path = Path(dirpath) / name
@@ -435,8 +442,25 @@ class FolderLibrary:
                            or wanted)
                 scene = self._scene(path, targets)
                 if scene is not None:
+                    scene["names"] = next(
+                        (n for n in (self._names(dirpath, f"{key}.{MARKER}{NAMES}",
+                                                 filenames)
+                                     for key in (name, path.with_suffix("").name))
+                         if n), names[dirpath])
                     found.append(scene)
         return found, seen
+
+    def _names(self, dirpath, name, filenames):
+        if name not in filenames:
+            return []
+        try:
+            with open(os.path.join(dirpath, name), "rb") as f:
+                text = f.read(_NAMES_BYTES).decode("utf-8", "replace")
+        except OSError as e:
+            log.warning("could not read %s: %s", os.path.join(dirpath, name), e)
+            return []
+        return [n.strip() for n in text.replace(",", "\n").splitlines()
+                if n.strip()]
 
     def _empty_markers(self, dirpath, filenames):
         """The names in a directory that can be markers. A marker is an empty
@@ -445,6 +469,8 @@ class FolderLibrary:
         out = []
         for name in filenames:
             if not name.startswith(MARKER) and "." + MARKER not in name:
+                continue
+            if name == MARKER + NAMES or name.endswith("." + MARKER + NAMES):
                 continue
             path = os.path.join(dirpath, name)
             try:
@@ -510,6 +536,9 @@ class FolderLibrary:
                         and not e.is_dir()]
         except OSError:
             return []
+
+    def names_for(self, scene):
+        return list(scene.get("names") or [])
 
     def still_wanted(self, scene):
         return True

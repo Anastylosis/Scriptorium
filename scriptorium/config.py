@@ -219,6 +219,10 @@ class ModelCfg:
     # 0-based index among the audio streams, or a normalised language code.
     audio_stream: int | str = 0
     word_timestamps: bool = False
+    # Names and terms Whisper is told to expect.
+    hotwords: list = field(default_factory=list)
+    # Add the scene's performers, as Stash or Cove lists them.
+    hotwords_from_library: bool = False
 
 
 @dataclass(frozen=True)
@@ -413,6 +417,8 @@ def _build(env) -> Config:
             translate_model=_get(env, "TRANSLATE_MODEL", ""),
             audio_stream=_audio_stream(env),
             word_timestamps=_bool(env, "WORD_TIMESTAMPS", False),
+            hotwords=_list(env, "HOTWORDS", []),
+            hotwords_from_library=_bool(env, "HOTWORDS_FROM_LIBRARY", False),
         ),
         tags=TagsCfg(
             request=_list(env, "REQUEST_TAGS", ["subs:en", "subs:es", "subs:auto"]),

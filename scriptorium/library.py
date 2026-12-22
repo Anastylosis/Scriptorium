@@ -26,6 +26,7 @@ A library answers:
                        the library names it, or for Cove the video itself
     finish(scene, r)   record the outcome so it is not offered again
     flush(pending)     whatever has to happen once per batch of those keys
+    names_for(scene)   names the library knows this scene by: its performers
     guards_mount       whether a missing file needs another one visible
                        before it may be recorded as failed
 
@@ -135,6 +136,12 @@ class TaggedLibrary:
                 wanted.append(req.lang)
         return wanted
 
+    def names_for(self, scene):
+        if not self.cfg.model.hotwords_from_library:
+            return []
+        return [p["name"] for p in scene.get("performers") or ()
+                if p.get("name")]
+
     def _tags_now(self, scene):
         """The scene's tags as they are now, or None if it is gone."""
         raise NotImplementedError
@@ -205,6 +212,8 @@ class StashLibrary(TaggedLibrary):
             log.warning("ignoring COVE_API_TOKEN: COVE_URL is not set, so this "
                         "is talking to Stash")
         self.client.probe_captions()
+        if self.cfg.model.hotwords_from_library:
+            self.client.want("performers { name }")
         self._bootstrap_tags()
 
     # -- the queue --------------------------------------------------------
@@ -307,6 +316,8 @@ def scene_from_video(video):
         "tags": [{"id": str(t["id"]), "name": t.get("name") or ""}
                  for t in tag_list],
         "captions": [],
+        "performers": [{"name": p.get("name")}
+                       for p in video.get("performers") or []],
     }
     others = [f.get("path") for f in files if f is not primary and f.get("path")]
     if others:

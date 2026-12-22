@@ -204,7 +204,11 @@ def _split_words(words):
     return parts
 
 
-def clean(segments, on_progress=None, words=False):
+def _plain(text):
+    return re.sub(r"\W+", " ", text.lower()).strip()
+
+
+def clean(segments, on_progress=None, words=False, hotwords=""):
     """Drop hallucinations, and bound how long a cue may hold the screen.
 
     Junk phrases, silence artefacts and repeat loops are filtered out; every
@@ -217,12 +221,16 @@ def clean(segments, on_progress=None, words=False):
     segment is split by punctuation and its span shared out by length. Filters
     still see the whole segment.
 
+    `hotwords` is the hint given to Whisper: over silence it can come back as
+    if it had been spoken.
+
     faster-whisper yields segments lazily, so consuming them here doubles as
     the progress signal: each segment's end timestamp is how far into the
     media we have decoded. Progress fires before filtering so the bar does
     not stall through a long run of junk.
     """
     out, prev, repeats = [], None, 0
+    echo = _plain(hotwords)
     for s in segments:
         if on_progress is not None:
             on_progress(s.end)
@@ -234,6 +242,9 @@ def clean(segments, on_progress=None, words=False):
         if getattr(s, "compression_ratio", 0) > 2.6:
             continue
         if any(p.search(text) for p in JUNK_PATTERNS):
+            continue
+        # A single name may well be spoken; the list of them is the hint.
+        if " " in echo and _plain(text) == echo:
             continue
         norm = re.sub(r"\W+", "", text.lower())
         if norm == prev:
@@ -336,12 +347,15 @@ class Models:
                                         beam_size=1)
         return info.language, info.language_probability
 
-    def transcribe(self, path, language, task="transcribe", model=None, on_progress=None):
+    def transcribe(self, path, language, task="transcribe", model=None, on_progress=None,
+                   hotwords=""):
         stream = self._stream(path)
         # A non-default stream is decoded into memory: faster-whisper only
         # decodes the first audio stream of a path itself.
         source = audio.decode_all(path, stream) if stream else str(path)
         extra = {"word_timestamps": True} if self.cfg.word_timestamps else {}
+        if hotwords:
+            extra["hotwords"] = hotwords
         segments, info = self.get(model).transcribe(
             source,
             language=language,
@@ -355,4 +369,4 @@ class Models:
             **extra,
         )
         return (clean(segments, on_progress=on_progress,
-                      words=self.cfg.word_timestamps), info)
+                      words=self.cfg.word_timestamps, hotwords=hotwords), info)

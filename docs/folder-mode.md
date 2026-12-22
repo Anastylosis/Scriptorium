@@ -55,6 +55,9 @@ subtag, so `subs.pt-BR` is refused and logged. See
 A language other than English or the one being spoken needs an LLM; see
 [Translation](translation.md).
 
+A `subs.names` file is not a request: it lists names for Whisper to expect,
+see [Names](how-it-works.md#names).
+
 ## What stops it doing the same file twice
 
 `subs:done` has no equivalent on a filesystem, so the worker keeps a ledger

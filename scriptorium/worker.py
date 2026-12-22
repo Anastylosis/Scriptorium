@@ -158,6 +158,8 @@ class Worker:
         self._written = set()
         self._stale = set()
         self._llm_ready = True
+        # Extra arguments for every transcription of the scene in hand.
+        self._hints = {}
         # scene id -> (retries so far, monotonic time it is next due)
         self._retries = {}
         # scene id -> {subtitle an unfinished attempt wrote: its own stat},
@@ -306,6 +308,12 @@ class Worker:
                           targets=resolved)
 
         self._preload_translate_model(local, scene, src, resolved)
+
+        names = list(dict.fromkeys(
+            [*self.cfg.model.hotwords, *self.library.names_for(scene)]))
+        self._hints = {"hotwords": ", ".join(names)} if names else {}
+        if names:
+            log.info("  names to expect: %s", ", ".join(names))
 
         cache = {}
         produced = tuple(self._attempt(local, scene, src, t, cache, duration)
@@ -521,13 +529,14 @@ class Worker:
         elif route == "whisper-translate":
             self.store.update(stage=f"translating {src} → en (whisper)")
             cues, _ = self.models.transcribe(local, src, "translate",
-                                             on_progress=self._progress)
+                                             on_progress=self._progress,
+                                             **self._hints)
         elif route == "whisper-translate-alt":
             asr_model = cfg.model.translate_model
             self.store.update(stage=f"translating {src} → en ({cfg.model.translate_model})")
             cues, _ = self.models.transcribe(
                 local, src, "translate", model=cfg.model.translate_model,
-                on_progress=self._progress)
+                on_progress=self._progress, **self._hints)
         else:
             cues, salvage_new, why = self._via_llm(local, scene, src, lang,
                                                    cache, duration)
@@ -646,7 +655,8 @@ class Worker:
         if src not in cache:
             self.store.update(stage=f"transcribing {src}")
             cache[src], _ = self.models.transcribe(local, src, "transcribe",
-                                                   on_progress=self._progress)
+                                                   on_progress=self._progress,
+                                                   **self._hints)
         return cache[src]
 
     def _source_cues(self, local, src, cache):
