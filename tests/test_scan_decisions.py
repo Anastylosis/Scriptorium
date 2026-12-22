@@ -109,7 +109,7 @@ class Batch(Client):
         return self.scenes
 
     def scene_tags(self, scene_id):
-        return []
+        return [{"id": "t"}]
 
 
 def run_batch(monkeypatch, scenes, result, env=None):

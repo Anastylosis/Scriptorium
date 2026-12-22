@@ -269,6 +269,7 @@ def _translate_model_worker(tmp_path, tag_ids):
     for s in sc:
         s["tags"] = [{"id": i} for i in tag_ids]
     client = Batch(sc)
+    client.scene_tags = lambda scene_id: [{"id": i} for i in tag_ids]
     w = worker(tmp_path, client, REGENERATE="if-ours",
                TRANSLATE_MODEL="large-v3")
     w.library.plan = tags.Plan(

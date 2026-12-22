@@ -16,3 +16,9 @@ def test_a_non_utf8_error_body_is_reported_not_crashed_on(monkeypatch):
     monkeypatch.setattr(OPENER, "open", fail)
     with pytest.raises(StashError, match="Stash HTTP 502: gateway"):
         Client("http://stash.invalid").execute("{ ping }")
+
+
+def test_a_non_utf8_reply_does_not_fail_the_poll(monkeypatch):
+    monkeypatch.setattr(OPENER, "open", lambda req, timeout=None: io.BytesIO(
+        b'{"data": {"title": "caf\xe9"}}'))
+    assert Client("http://stash.invalid").execute("{ x }") == {"title": "caf\ufffd"}

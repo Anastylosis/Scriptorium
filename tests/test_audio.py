@@ -144,7 +144,9 @@ def test_the_three_windows_are_actually_different(tmp_path):
     assert not np.allclose(got[:third], got[third:2 * third])
 
 
-def test_sampling_an_unreadable_file_raises_rather_than_returning_silence(tmp_path):
+def test_sampling_an_unreadable_file_raises_rather_than_returning_silence(
+        tmp_path, monkeypatch):
+    monkeypatch.setattr(audio.shutil, "which", lambda name: None)
     junk = tmp_path / "junk.mp4"
     junk.write_bytes(b"not media")
     with pytest.raises(audio.AudioError):

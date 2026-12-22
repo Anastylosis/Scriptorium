@@ -18,7 +18,7 @@ class Client:
         return self.scenes
 
     def scene_tags(self, scene_id):
-        return []
+        return [{"id": "t"}]
 
     def set_scene_tags(self, scene_id, ids):
         pass

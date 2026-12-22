@@ -3,8 +3,10 @@ the outcome. Which library it is — Stash, Cove, or a watched folder — is `li
 business, not this module's."""
 
 import contextlib
+import errno
 import logging
 import os
+import tempfile
 import threading
 import time
 from collections import Counter
@@ -45,6 +47,48 @@ def _visible(path):
         return path.exists()
     except OSError:
         return False
+
+
+def _looks_gone(path):
+    """Whether a missing file is really gone, not behind a dropped mount.
+
+    The nearest directory that still exists decides: a mount that dropped
+    leaves an empty one, a deleted file or folder has neighbours."""
+    for parent in path.parents:
+        try:
+            with os.scandir(parent) as entries:
+                return next(entries, None) is not None
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return False
+    return False
+
+
+# What a write fails with when the destination, not the subtitle, is at fault.
+_CANNOT_WRITE = frozenset({
+    errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EACCES, errno.EPERM,
+    errno.EFBIG})
+_PROBE_BYTES = 256 * 1024
+
+
+def _write_fault(directory):
+    """Why `directory` cannot take a subtitle, or None.
+
+    os.access alone misses a full disk, a quota and a root-squashed export,
+    so a nameless file is really written."""
+    if not os.access(directory, os.W_OK):
+        return ("check the mount is not read-only and PUID/PGID can write "
+                "to it")
+    try:
+        with tempfile.TemporaryFile(dir=directory, prefix=".scriptorium-") as f:
+            f.write(bytes(_PROBE_BYTES))
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError as e:
+        if e.errno in _CANNOT_WRITE:
+            return os.strerror(e.errno)
+    return None
 
 
 class Control:
@@ -324,14 +368,16 @@ class Worker:
         fully transcribed. Skipped when every target is already on disk or
         covered, and nothing would be written anyway."""
         cfg = self.cfg
-        if cfg.run.dry_run or os.access(local.parent, os.W_OK):
+        if cfg.run.dry_run:
+            return
+        fault = _write_fault(local.parent)
+        if fault is None:
             return
         if all(t != tags.AUTO and self._nothing_to_write(local, scene, t)
                for t in wanted):
             return
         raise outcomes.Unwritable(
-            f"{local.parent} is not writable by this container (check the "
-            f"mount is not read-only and PUID/PGID can write to it)")
+            f"{local.parent} is not writable by this container ({fault})")
 
     def _nothing_to_write(self, local, scene, lang):
         formats = self.cfg.output.formats
@@ -363,11 +409,15 @@ class Worker:
     def _writable_elsewhere(self, scenes, scene):
         """Whether another queued scene's directory is visible and writable
         right now: evidence the fault is this directory, not the worker."""
+        checked = {self.library.to_local(scene).parent}
         for other in scenes:
             if other is scene or not other.get("files"):
                 continue
             local = self.library.to_local(other)
-            if _visible(local) and os.access(local.parent, os.W_OK):
+            if local.parent in checked or not _visible(local):
+                continue
+            checked.add(local.parent)
+            if _write_fault(local.parent) is None:
                 return True
         return False
 
@@ -406,7 +456,14 @@ class Worker:
             why = ("not ours to overwrite" if cfg.run.regenerate == "if-ours"
                    else "exists")
             log.info("  %s.%s %s, skipping", lang, "/".join(formats), why)
-            return outcomes.Target(lang, outcomes.SKIPPED, why)
+            # A scan lost to a kill, or a file from folder mode: on disk, but
+            # nothing would ever ask the library to attach it.
+            unlisted = scene.get("captions") is not None and any(
+                _visible(subtitles.dest_for(local, lang, f))
+                and not captions.registered(scene, lang, ext=f)
+                for f in formats)
+            return outcomes.Target(lang, outcomes.SKIPPED, why,
+                                   new_caption=unlisted)
         # Only reached when something would be written: a file already there
         # is the owner's, and skipping it above is the quiet answer.
         rival = subtitles.stem_rival(local, self.library.rivals(local))
@@ -443,6 +500,8 @@ class Worker:
                                    f"covered by {covered.name}")
 
         self.store.update(target=lang, position=0.0)
+        salvage_new = False
+        asr_model = cfg.model.name
 
         # Whisper can only translate INTO English, and turbo cannot translate
         # at all, so anything else has to go through the LLM.
@@ -464,6 +523,7 @@ class Worker:
             cues, _ = self.models.transcribe(local, src, "translate",
                                              on_progress=self._progress)
         elif route == "whisper-translate-alt":
+            asr_model = cfg.model.translate_model
             self.store.update(stage=f"translating {src} → en ({cfg.model.translate_model})")
             cues, _ = self.models.transcribe(
                 local, src, "translate", model=cfg.model.translate_model,
@@ -479,19 +539,22 @@ class Worker:
 
         if not cues:
             log.info("  no speech found for %s, nothing written", lang)
-            return outcomes.Target(lang, outcomes.NO_SPEECH)
+            return outcomes.Target(lang, outcomes.NO_SPEECH,
+                                   new_caption=salvage_new)
         if cfg.run.dry_run:
             log.info("  [dry run] would write %s (%d cues)", dest.name, len(cues))
             return outcomes.Target(lang, outcomes.DRY_RUN, f"{len(cues)} cues")
         wrote = self.write(cues, local, scene, src, lang, duration,
-                           mt_model=cfg.ollama.model if route == "llm" else "")
+                           mt_model=cfg.ollama.model if route == "llm" else "",
+                           asr_model=asr_model)
         # Only a language the library has not seen before needs a rescan; rewriting
         # a registered caption is served from disk.
         new = any(not captions.registered(scene, lang, ext=f) for f in wrote)
         return outcomes.Target(lang, outcomes.WRITTEN, f"{len(cues)} cues",
-                               new_caption=new)
+                               new_caption=new or salvage_new)
 
-    def write(self, cues, local, scene, src, lang, duration, mt_model=""):
+    def write(self, cues, local, scene, src, lang, duration, mt_model="",
+              asr_model=""):
         """Add the generation marker and write every requested format that
         `should_write` allows; returns the formats written.
 
@@ -507,7 +570,7 @@ class Worker:
         file that had not changed.
         """
         cfg = self.cfg
-        prov = self.provenance(src, lang, mt_model)
+        prov = self.provenance(src, lang, mt_model, asr_model)
         annotated = subtitles.with_annotation(
             cues, prov,
             mode=cfg.annotate.mode,
@@ -539,8 +602,14 @@ class Worker:
             fresh = dest not in self._stale and not _visible(dest)
             if fresh:
                 self.library.wrote(scene, [dest])
-            subtitles.write_text(
-                subtitles.render(annotated, fmt=fmt, note=note), dest)
+            try:
+                subtitles.write_text(
+                    subtitles.render(annotated, fmt=fmt, note=note), dest)
+            except OSError as e:
+                if e.errno in _CANNOT_WRITE:
+                    raise outcomes.Unwritable(
+                        f"could not write {dest}: {e.strerror}") from e
+                raise
             self._written.add(dest)
             if not fresh:
                 self.library.wrote(scene, [dest])
@@ -563,10 +632,10 @@ class Worker:
                                 dest.name, e)
         return wrote
 
-    def provenance(self, src, dst, mt_model=""):
+    def provenance(self, src, dst, mt_model="", asr_model=""):
         return subtitles.Provenance(
             version=__version__,
-            asr_model=self.cfg.model.name,
+            asr_model=asr_model or self.cfg.model.name,
             mt_model=mt_model,
             src=src, src_name=langs.name_of(src),
             dst=dst, dst_name=langs.name_of(dst),
@@ -754,6 +823,7 @@ class Worker:
             if scenes:
                 log.info("queue: %d scene(s)", len(scenes))
             blind = None
+            unreachable = 0
             # How many scenes each directory (each video, for Cove) still has
             # coming. Counted rather than inferred from the path changing
             # between scenes: the sort is an optimisation Stash may refuse,
@@ -765,6 +835,12 @@ class Worker:
                 if self.control.stopping or self.control.paused:
                     break
                 self.store.update(queue=len(scenes) - i - 1)
+                # The queue can take days, so the request may be long gone.
+                # The first scene was read a moment ago.
+                if i and not self.library.still_wanted(scene):
+                    log.info("scene %s: no longer asking, skipping", scene["id"])
+                    remaining[self.library.parent_of(scene)] -= 1
+                    continue
                 result = outcomes.failed("unhandled error")
                 raised = False
                 try:
@@ -772,6 +848,8 @@ class Worker:
                     if result.invisible and self._written:
                         pending_scans.add(self.library.parent_of(scene))
                 except outcomes.Unwritable as e:
+                    if self._written:
+                        pending_scans.add(self.library.parent_of(scene))
                     if not self._writable_elsewhere(polled, scene):
                         self._hold(scene)
                         blind = str(e)
@@ -779,7 +857,8 @@ class Worker:
                                   blind)
                         break
                     log.error("  FAILED: %s", e)
-                    result = outcomes.unwritable(str(e))
+                    result = outcomes.unwritable(str(e))._replace(
+                        wrote=tuple(sorted(self._written)))
                 except outcomes.Blocked as e:
                     self._hold(scene)
                     if self._written:
@@ -809,6 +888,14 @@ class Worker:
                     blind = self.library.blind_hint(self.library.to_local(scene))
                     log.error("%s; nothing tagged, trying again next poll", blind)
                     break
+                if (result.invisible and self.library.guards_mount
+                        and not _looks_gone(self.library.to_local(scene))):
+                    # Another mount is up, but this one looks dropped: the
+                    # scene keeps its request and the queue goes on.
+                    self._hold(scene)
+                    unreachable += 1
+                    remaining[self.library.parent_of(scene)] -= 1
+                    continue
                 if cfg.run.dry_run:
                     # Not seen: a file that was not there, or a scene that
                     # raised, has not really been looked at.
@@ -846,6 +933,9 @@ class Worker:
             # written caption is never left unregistered.
             self.library.flush(pending_scans)
             self.store.update(retry_waiting=len(self._retries))
+            if unreachable:
+                log.error("%d scene(s) left queued: the folder holding them is "
+                          "missing or empty, as when a mount drops", unreachable)
 
             if blind:
                 self.store.update(status="error", stage=blind, scene=None,

@@ -117,7 +117,7 @@ def _str_lists(entry, keys):
 def _well_formed(entry):
     # Checked here, not where they are used: a bad entry must not break every poll.
     return _finite(entry.get("mtime")) and _str_lists(
-        entry, ("requested", "wrote", "stale"))
+        entry, ("requested", "wrote", "stale", "formats"))
 
 
 def _pending_well_formed(rec):
@@ -207,13 +207,19 @@ class Ledger:
             json.dumps(data, ensure_ascii=True, sort_keys=True, indent=1),
             self.path)
 
-    def handled(self, path, size, mtime, requested, retry_failed=False):
+    def handled(self, path, size, mtime, requested, retry_failed=False,
+                formats=()):
         e = self.entries.get(str(path))
         if not e:
             return False
         if e.get("size") != size or int(e.get("mtime", -1)) != int(mtime):
             return False
         if not set(requested) <= set(e.get("requested") or []):
+            return False
+        # An entry from before formats were recorded can only be judged by
+        # what it wrote; one that wrote nothing is left alone.
+        had = e.get("formats") or [Path(p).suffix[1:] for p in e.get("wrote") or []]
+        if had and not set(formats) <= set(had):
             return False
         if retry_failed and e.get("result") != "ok" and e.get("run") != self.run:
             return False
@@ -271,12 +277,14 @@ class Ledger:
                 o["stale"] = [p for p in o.get("stale") or [] if p not in written]
         self.save()
 
-    def record(self, path, size, mtime, requested, ok, wrote, stale=()):
+    def record(self, path, size, mtime, requested, ok, wrote, stale=(),
+               formats=()):
         self.pending.pop(str(path), None)
         self.entries[str(path)] = {
             "size": size,
             "mtime": int(mtime),
             "requested": list(requested),
+            "formats": list(formats),
             "result": "ok" if ok else "failed",
             "run": self.run,
             "wrote": [str(p) for p in wrote],
@@ -406,7 +414,8 @@ class FolderLibrary:
         for dirpath, dirnames, filenames in os.walk(root):
             # A dotted directory is somebody's metadata, not a library.
             dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
-            here, per_file, bad = read_markers(filenames)
+            here, per_file, bad = read_markers(
+                self._empty_markers(dirpath, filenames))
             for name in bad:
                 self._warn(os.path.join(dirpath, name))
             wanted = here or inherited.get(os.path.dirname(dirpath),
@@ -429,6 +438,30 @@ class FolderLibrary:
                     found.append(scene)
         return found, seen
 
+    def _empty_markers(self, dirpath, filenames):
+        """The names in a directory that can be markers. A marker is an empty
+        file: `subs.rar` and `subs.bak` would otherwise ask for Rarotongan
+        and Bashkir. Blank text counts as empty, as `echo > subs.en` leaves."""
+        out = []
+        for name in filenames:
+            if not name.startswith(MARKER) and "." + MARKER not in name:
+                continue
+            path = os.path.join(dirpath, name)
+            try:
+                empty = os.path.getsize(path) == 0
+                if not empty and os.path.getsize(path) <= 16:
+                    with open(path, "rb") as f:
+                        empty = not f.read(16).strip()
+            except OSError:
+                empty = False
+            if empty:
+                out.append(name)
+            elif path not in self._warned and read_markers([name])[:2] != ([], {}):
+                self._warned.add(path)
+                log.warning("ignoring %s: a marker is an empty file, and this "
+                            "one has content", path)
+        return out
+
     def _scene(self, path, targets):
         """A scene-shaped job, or None when this file is not ours to do."""
         try:
@@ -443,7 +476,8 @@ class FolderLibrary:
             log.debug("%s changed %ds ago, leaving it to settle", path, age)
             return None
         if self.ledger.handled(path, st.st_size, st.st_mtime, targets,
-                               self.cfg.watch.retry_failed):
+                               self.cfg.watch.retry_failed,
+                               self.cfg.output.formats):
             return None
         return {
             "id": str(path),
@@ -470,11 +504,15 @@ class FolderLibrary:
         # Every watched video is asked for (WATCH_LANGS applies to all), so
         # each one beside this claims its name.
         try:
-            names = os.listdir(local.parent)
+            with os.scandir(local.parent) as entries:
+                return [local.parent / e.name for e in entries
+                        if Path(e.name).suffix.lower() in self.extensions
+                        and not e.is_dir()]
         except OSError:
             return []
-        return [local.parent / n for n in names
-                if Path(n).suffix.lower() in self.extensions]
+
+    def still_wanted(self, scene):
+        return True
 
     def targets_for(self, scene):
         return list(scene.get("targets") or [])
@@ -548,7 +586,7 @@ class FolderLibrary:
                       if p not in wrote and p not in stale and Path(p).exists()]
         self.ledger.record(path, scene["size"], scene["mtime"],
                            self.targets_for(scene), result.ok,
-                           wrote + stale, stale)
+                           wrote + stale, stale, self.cfg.output.formats)
 
     def _ours_on_disk(self, path, scene, result):
         """Our subtitles for a requested language that no record lists: what

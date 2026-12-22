@@ -1,6 +1,7 @@
 """The newer-release notice: comparison rules, when the lookup is skipped, and
 what the page shows. No network; the fetch is a fake."""
 
+import io
 import logging
 
 import pytest
@@ -127,3 +128,10 @@ def test_the_page_is_quiet_when_unset():
     page = status.render(status.Store(), Ring())
     assert "is available" not in page
     assert status.Store().snapshot()["update"] is None
+
+
+def test_a_link_to_anywhere_else_is_not_trusted(monkeypatch):
+    body = b'{"tag_name": "v0.10.0", "html_url": "https://evil.test/x"}'
+    monkeypatch.setattr(updates.urllib.request, "urlopen",
+                        lambda req, timeout: io.BytesIO(body))
+    assert updates.fetch_latest() == ("v0.10.0", updates.RELEASES)

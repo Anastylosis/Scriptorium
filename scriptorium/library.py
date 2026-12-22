@@ -16,6 +16,8 @@ A library answers:
                        same-stem videos beside this one that are not asking
     owned_elsewhere(scene, path)
                        whether another video's record claims this file
+    still_wanted(scene)
+                       whether a queued scene still carries its request
     held(scene)        files an unfinished attempt at this scene wrote and
                        that are still its own (folder mode: the ledger)
     wrote(scene, paths)
@@ -133,6 +135,18 @@ class TaggedLibrary:
                 wanted.append(req.lang)
         return wanted
 
+    def _tags_now(self, scene):
+        """The scene's tags as they are now, or None if it is gone."""
+        raise NotImplementedError
+
+    def still_wanted(self, scene):
+        try:
+            now = self._tags_now(scene)
+        except Exception as e:
+            log.debug("could not re-read scene %s: %s", scene["id"], e)
+            return True
+        return bool(now) and any(t["id"] in self.plan.requests for t in now)
+
     def owned_elsewhere(self, scene, path):
         return False
 
@@ -163,7 +177,8 @@ class TaggedLibrary:
         return [local.parent / n for n in sorted(names)
                 if Path(n).suffix.lower() in _VIDEO_SUFFIXES
                 and Path(n).with_suffix("").name == local.with_suffix("").name
-                and local.parent / n != local and local.parent / n not in asking]
+                and local.parent / n != local and local.parent / n not in asking
+                and not os.path.isdir(local.parent / n)]
 
     def blind_hint(self, local):
         stash = self.cfg.stash
@@ -201,6 +216,9 @@ class StashLibrary(TaggedLibrary):
         scenes = self.client.find_tagged_scenes(plan.ids) if plan.ids else []
         self._asking = [self.to_local(s) for s in scenes if s.get("files")]
         return scenes
+
+    def _tags_now(self, scene):
+        return self.client.scene_tags(scene["id"])
 
     @staticmethod
     def parent_of(scene):
@@ -374,6 +392,10 @@ class CoveLibrary(TaggedLibrary):
             raise cove.CoveError(BLANK_PATHS)
         self._asking = [self.to_local(s) for s in scenes if s.get("files")]
         return scenes
+
+    def _tags_now(self, scene):
+        full = self.client.get_video(scene["id"])
+        return scene_from_video(full)["tags"] if full else None
 
     @staticmethod
     def parent_of(scene):

@@ -319,6 +319,7 @@ TRANSLATE_MODES = ("auto", "json", "lines")
 LLM_APIS = ("ollama", "openai")
 ANNOTATE_MODES = ("none", "start", "end")
 OUTPUT_FORMATS = ("srt", "vtt")
+MIN_ANNOTATE_SECONDS = 0.2
 
 
 def from_env(env: Mapping[str, str] | None = None) -> Config:
@@ -348,6 +349,16 @@ def from_env(env: Mapping[str, str] | None = None) -> Config:
             "COVE_URL and STASH_URL are both set. One container reads one "
             "library: unset STASH_URL to talk to Cove, or unset COVE_URL "
             "to keep talking to Stash.")
+    if (cfg.annotate.mode != "none"
+            and not MIN_ANNOTATE_SECONDS <= cfg.annotate.seconds < float("inf")):
+        # Too short to show means no marker at all, and a file without one
+        # reads as hand-made: REGENERATE=if-ours would never replace it.
+        raise ConfigError(
+            f"ANNOTATE_SECONDS must be at least {MIN_ANNOTATE_SECONDS}, got "
+            f"{cfg.annotate.seconds:g}. Use ANNOTATE=none for no marker.")
+    if not 0 <= cfg.annotate.gap < float("inf"):
+        raise ConfigError(
+            f"ANNOTATE_GAP must be 0 or more, got {cfg.annotate.gap:g}")
     if cfg.annotate.text:
         from .subtitles import TemplateError, validate_template
         try:

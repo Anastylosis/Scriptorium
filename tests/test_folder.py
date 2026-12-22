@@ -1452,14 +1452,14 @@ def _failing_srt_write(monkeypatch, exc):
 
 def test_a_failed_redo_does_not_certify_the_old_subtitle(tmp_path, monkeypatch):
     # Noting the old video's subtitle as written before a write that then
-    # failed (disk full) left it recorded as the new version's: the entry
+    # failed left it recorded as the new version's: the entry
     # went ok with the old text and REGENERATE=never never redid it.
     path = video(tmp_path / "clip.mkv")
     w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
     w.models = Spoken("en", "uno")
     _run_once(w)
     _change(path)
-    restore = _failing_srt_write(monkeypatch, OSError(28, "No space left"))
+    restore = _failing_srt_write(monkeypatch, OSError(5, "I/O error"))
     w.models = Spoken("en", "dos")
     _run_once(w)
     restore()

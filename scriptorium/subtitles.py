@@ -9,11 +9,15 @@ its own output and leave hand-made subtitles alone.
 """
 
 import contextlib
+import hashlib
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 MARKER = "[scriptorium]"
 # stash-subs (this project's former name) shipped subtitles carrying this
@@ -84,7 +88,13 @@ def render(cues, fmt="srt", note=None) -> str:
 def write_text(text, dest) -> None:
     """Write atomically — a half-written file scanned by Stash is a bad time."""
     dest = Path(dest)
-    tmp = Path(str(dest) + ".part")
+    name = dest.name + ".part"
+    if len(os.fsencode(name)) > 255:
+        # The final name fits the filesystem's limit; the suffix must not
+        # be what breaks it.
+        digest = hashlib.sha1(os.fsencode(dest.name)).hexdigest()
+        name = f".{digest}.part"
+    tmp = dest.with_name(name)
     try:
         with open(tmp, "w", encoding="utf-8", newline="") as f:
             f.write(text)
@@ -153,10 +163,16 @@ def without_marker(cues):
 
 
 def load(path):
-    """Cues from an existing subtitle file, or None if unusable."""
+    """Cues from an existing subtitle file, or None if unusable.
+
+    A file that is not UTF-8 counts as unusable: guessing its encoding, or
+    replacing what does not decode, would hand the translator broken words."""
     try:
-        text = Path(path).read_text(encoding="utf-8", errors="replace")
+        text = Path(path).read_text(encoding="utf-8")
     except OSError:
+        return None
+    except UnicodeDecodeError:
+        log.info("  not reusing %s: it is not UTF-8", Path(path).name)
         return None
     cues = without_marker(parse(text))
     return cues or None
@@ -283,7 +299,7 @@ def annotation_cue(cues, prov, mode="end", seconds=3.0, gap=1.0,
         if end > limit:
             end = limit
             start = min(start, end - 0.5)
-    if end - start < 0.2:
+    if end <= start:
         return None          # nothing usable fits
     return (start, end, text)
 
