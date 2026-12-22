@@ -6,6 +6,7 @@ import threading
 import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 from . import __version__
 
@@ -361,7 +362,8 @@ def make_handler(store, ring, control, history=None):
         def do_GET(self):
             path = self.path.rstrip("/")
             if path in ("", "/status"):
-                body = render(store, ring, paused=control.paused).encode()
+                body = render(store, ring, paused=control.paused).encode(
+                    "utf-8", "backslashreplace")
                 self._send(200, body, "text/html; charset=utf-8")
             elif path == "/json":
                 snap = store.snapshot()
@@ -379,6 +381,16 @@ def make_handler(store, ring, control, history=None):
             # worker; the endpoints are unauthenticated by design.
             site = self.headers.get("Sec-Fetch-Site")
             if site not in (None, "same-origin", "none"):
+                self.send_error(403, "cross-site requests are not accepted")
+                return
+            # Browsers send Sec-Fetch-Site only to HTTPS and localhost, which
+            # http://nas:8088 is neither; Origin comes with every POST.
+            # X-Forwarded-Host is for a proxy that rewrites Host: a page on
+            # another site cannot set it.
+            origin = self.headers.get("Origin")
+            if origin is not None and urlsplit(origin).netloc.lower() not in {
+                    (self.headers.get(h) or "").strip().lower()
+                    for h in ("Host", "X-Forwarded-Host")} - {""}:
                 self.send_error(403, "cross-site requests are not accepted")
                 return
             if path == "/poll":

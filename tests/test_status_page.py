@@ -329,3 +329,37 @@ def test_a_client_asking_for_json_gets_the_note_back(server):
 def test_an_unknown_control_is_a_404(server):
     port, _, _ = server
     assert call(port, "POST", "/launch")[0] == 404
+
+
+# On http://nas:8088 a browser sends no Sec-Fetch-Site, only Origin.
+
+@pytest.mark.parametrize("headers, code", [
+    ({"Origin": "http://evil.test"}, 403),
+    ({"Origin": "null"}, 403),
+    ({"Host": "nas:8088", "Origin": "http://nas:8088"}, 303),
+    ({"Origin": "https://subs.test", "X-Forwarded-Host": "subs.test"}, 303),
+])
+def test_a_post_must_come_from_this_page(server, headers, code):
+    port, control, _ = server
+    assert call(port, "POST", "/pause", headers=headers)[0] == code
+    assert control.paused is (code == 303)
+
+
+def test_a_filename_that_is_not_utf8_does_not_take_the_page_down():
+    import logging
+    import os
+
+    from scriptorium import logsetup
+    name = os.fsdecode(b"caf\xe9.mkv")
+    ring = logsetup.RingHandler()
+    ring.setFormatter(logsetup.Formatter("%(message)s"))
+    ring.emit(logging.LogRecord("x", 20, "", 0, name, None, None))
+    ring.lines()[0].encode()
+    store = status.Store()
+    store.update(status="working", scene=name)
+    srv = status.serve(store, ring, Control(), "127.0.0.1", 0)
+    try:
+        assert call(srv.server_address[1], "GET", "/")[0] == 200
+    finally:
+        srv.shutdown()
+        srv.server_close()

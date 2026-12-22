@@ -14,6 +14,15 @@ FORMAT = "[%(asctime)s] %(message)s"
 DATEFMT = "%Y-%m-%d %H:%M:%S"
 
 
+class Formatter(logging.Formatter):
+    """Escapes what UTF-8 cannot carry: a filename that is not valid UTF-8
+    arrives as lone surrogates, which stdout and the status page refuse."""
+
+    def format(self, record):
+        return (super().format(record).encode("utf-8", "backslashreplace")
+                .decode("utf-8"))
+
+
 class RingHandler(logging.Handler):
     def __init__(self, maxlen=200):
         super().__init__()
@@ -32,7 +41,7 @@ class RingHandler(logging.Handler):
 
 def configure(level="INFO", ring_size=200) -> RingHandler:
     ring = RingHandler(ring_size)
-    fmt = logging.Formatter(FORMAT, datefmt=DATEFMT)
+    fmt = Formatter(FORMAT, datefmt=DATEFMT)
     ring.setFormatter(fmt)
 
     root = logging.getLogger()
