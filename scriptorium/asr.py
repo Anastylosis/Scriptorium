@@ -208,7 +208,16 @@ def _plain(text):
     return re.sub(r"\W+", " ", text.lower()).strip()
 
 
-def clean(segments, on_progress=None, words=False, hotwords=""):
+def junk_patterns(phrases):
+    """EXTRA_JUNK phrases as patterns for a whole segment in `_plain` form.
+    `*` stands for any text, or none."""
+    return [re.compile(r"\s*".join(
+                (r".*" if part == "*" else re.escape(_plain(part)))
+                for part in re.split(r"(\*)", phrase) if part == "*" or _plain(part)))
+            for phrase in phrases]
+
+
+def clean(segments, on_progress=None, words=False, hotwords="", junk=()):
     """Drop hallucinations, and bound how long a cue may hold the screen.
 
     Junk phrases, silence artefacts and repeat loops are filtered out; every
@@ -242,6 +251,8 @@ def clean(segments, on_progress=None, words=False, hotwords=""):
         if getattr(s, "compression_ratio", 0) > 2.6:
             continue
         if any(p.search(text) for p in JUNK_PATTERNS):
+            continue
+        if junk and any(p.fullmatch(_plain(text)) for p in junk):
             continue
         # A single name may well be spoken; the list of them is the hint.
         if " " in echo and _plain(text) == echo:
@@ -304,6 +315,7 @@ class Models:
         self.cfg = cfg
         self._cache = {}
         self._resolved = (None, 0)
+        self._junk = junk_patterns(cfg.extra_junk)
 
     def get(self, name=None):
         name = name or self.cfg.name
@@ -369,4 +381,5 @@ class Models:
             **extra,
         )
         return (clean(segments, on_progress=on_progress,
-                      words=self.cfg.word_timestamps, hotwords=hotwords), info)
+                      words=self.cfg.word_timestamps, hotwords=hotwords,
+                      junk=self._junk), info)

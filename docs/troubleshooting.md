@@ -181,7 +181,7 @@ Leave `DEVICE` at `cpu`. See
 ## A scene comes out badly
 
 Set `MODEL=large-v3` and ask for it again. Recurring junk lines specific to
-your files can be added to the hallucination filter in your own image — see
+your files can be dropped with `EXTRA_JUNK` — see
 [Hallucination handling](how-it-works.md#hallucination-handling).
 
 ## Does the container call GitHub?

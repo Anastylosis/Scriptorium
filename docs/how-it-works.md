@@ -52,10 +52,12 @@ built in:
   compression ratios, known junk phrases ("Subtitles by...", "Thanks for
   watching", URLs), and any line repeated three times running.
 
-The list is `JUNK_PATTERNS` in `scriptorium/asr.py`. It is not configurable at
-runtime, so adding patterns for recurring artefacts specific to your files
-means editing that file and building your own image (`make image`, or
-`build: .` in the compose file).
+For lines that keep turning up in your own files, list them in `EXTRA_JUNK`,
+separated by commas: `EXTRA_JUNK=see you next time,subs by *`. A phrase drops a
+line only when it is the whole line. Case and punctuation do not matter, and
+`*` stands for any text, so `see you next time` leaves "See you next time,
+Anna" alone and `see you next time*` drops both. A Whisper segment is judged as
+a whole, before long ones are split.
 
 A fourth defence is about timing rather than text. Because the VAD decodes a
 timeline with the silence cut out, a segment's *end* is restored to the far

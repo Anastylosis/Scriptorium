@@ -144,6 +144,16 @@ def _list(env, name, default):
     return [p.strip() for p in raw.split(",") if p.strip()]
 
 
+def _extra_junk(env):
+    out = _list(env, "EXTRA_JUNK", [])
+    for phrase in out:
+        if not any(c.isalnum() for c in phrase):
+            raise ConfigError(
+                f"EXTRA_JUNK: {phrase!r} has no letters or digits, so it "
+                f"would drop every subtitle")
+    return out
+
+
 def _confidence(env):
     v = _float(env, "MIN_LANG_CONFIDENCE", 0.0)
     if not 0.0 <= v <= 1.0:
@@ -223,6 +233,8 @@ class ModelCfg:
     hotwords: list = field(default_factory=list)
     # Add the scene's performers, as Stash or Cove lists them.
     hotwords_from_library: bool = False
+    # Whole cues to drop, on top of asr.JUNK_PATTERNS; `*` matches anything.
+    extra_junk: list = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -418,6 +430,7 @@ def _build(env) -> Config:
             audio_stream=_audio_stream(env),
             word_timestamps=_bool(env, "WORD_TIMESTAMPS", False),
             hotwords=_list(env, "HOTWORDS", []),
+            extra_junk=_extra_junk(env),
             hotwords_from_library=_bool(env, "HOTWORDS_FROM_LIBRARY", False),
         ),
         tags=TagsCfg(

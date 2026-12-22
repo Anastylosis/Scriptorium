@@ -39,6 +39,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 | `WORD_TIMESTAMPS` | `false` | Time cues from word timestamps instead of estimating them; slower — see [Cue timing](how-it-works.md#word-timestamps) |
 | `HOTWORDS` | unset | Names and terms to expect, comma-separated — see [Names](how-it-works.md#names) |
 | `HOTWORDS_FROM_LIBRARY` | `0` | Stash and Cove: also expect the names of the scene's performers |
+| `EXTRA_JUNK` | unset | Lines to drop as hallucinations, comma-separated, `*` for any text — see [Hallucination handling](how-it-works.md#hallucination-handling) |
 | `TRANSLATE_MODEL` | unset | Second Whisper model for speech→English, e.g. `large-v3` — see [Turbo cannot translate](translation.md#turbo-cannot-translate) |
 | `AUDIO_STREAM` | `0` | Which audio stream of a multi-audio file is transcribed: a 0-based number, or a language code (`ja`, `jpn`) for the first stream tagged with it. Missing streams fall back to `0` — see [Choosing an audio stream](how-it-works.md#choosing-an-audio-stream) |
 
