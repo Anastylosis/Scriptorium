@@ -540,6 +540,9 @@ class FolderLibrary:
     def names_for(self, scene):
         return list(scene.get("names") or [])
 
+    def fingerprints(self, scene):
+        return {}
+
     def still_wanted(self, scene):
         return True
 

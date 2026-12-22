@@ -60,6 +60,15 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 | `GLOSSARY_FILE` | unset | A text file of fixed translations — see [Context and glossary](translation.md#context-and-glossary) |
 | `RETRY_TRANSIENT` | `5` | Retries, with backoff from 5 minutes to an hour, for a scene whose LLM could not be reached before it is marked failed. `0` fails it at once — see [If translation fails](translation.md#if-translation-fails) |
 
+## MoanSubs
+
+Off by default. See [Looking on MoanSubs first](generated-subtitles.md#looking-on-moansubs-first).
+
+| Variable | Default | Notes |
+|---|---|---|
+| `MOANSUBS` | `off` | `human`: before transcribing, use a human-made subtitle from MoanSubs if there is one. `any`: accept machine-made ones too |
+| `MOANSUBS_URL` | `https://moansubs.org` | The server to ask |
+
 ## Output and annotation
 
 | Variable | Default | Notes |

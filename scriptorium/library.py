@@ -27,6 +27,8 @@ A library answers:
     finish(scene, r)   record the outcome so it is not offered again
     flush(pending)     whatever has to happen once per batch of those keys
     names_for(scene)   names the library knows this scene by: its performers
+    fingerprints(scene)
+                       {type: value} hashes the library holds for the file
     guards_mount       whether a missing file needs another one visible
                        before it may be recorded as failed
 
@@ -142,6 +144,10 @@ class TaggedLibrary:
         return [p["name"] for p in scene.get("performers") or ()
                 if p.get("name")]
 
+    def fingerprints(self, scene):
+        return {f.get("type"): f.get("value")
+                for f in scene["files"][0].get("fingerprints") or ()}
+
     def _tags_now(self, scene):
         """The scene's tags as they are now, or None if it is gone."""
         raise NotImplementedError
@@ -214,6 +220,8 @@ class StashLibrary(TaggedLibrary):
         self.client.probe_captions()
         if self.cfg.model.hotwords_from_library:
             self.client.want("performers { name }")
+        if self.cfg.moansubs.mode != "off":
+            self.client.want("files { fingerprints { type value } }")
         self._bootstrap_tags()
 
     # -- the queue --------------------------------------------------------
@@ -326,7 +334,8 @@ def scene_from_video(video):
         scene["other_paths"] = others
     if primary is not None:
         scene["files"] = [{"path": primary.get("path") or "",
-                           "duration": primary.get("duration")}]
+                           "duration": primary.get("duration"),
+                           "fingerprints": primary.get("fingerprints") or []}]
         scene["captions"] = [
             {"language_code": c.get("languageCode"),
              "caption_type": (c.get("captionType") or "").lower()}

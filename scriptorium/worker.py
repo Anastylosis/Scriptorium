@@ -16,6 +16,7 @@ from .asr import Models, whisper_translates
 from .audio import probe_duration
 from .history import History
 from .library import open_library
+from .moansubs import MoanSubs
 from .translate import Ollama, is_transient
 
 log = logging.getLogger(__name__)
@@ -158,6 +159,9 @@ class Worker:
         self._written = set()
         self._stale = set()
         self._llm_ready = True
+        self.moansubs = MoanSubs(cfg.moansubs)
+        # Releases on MoanSubs matching the scene in hand; None until asked.
+        self._releases = None
         # Extra arguments for every transcription of the scene in hand.
         self._hints = {}
         # scene id -> (retries so far, monotonic time it is next due)
@@ -242,6 +246,7 @@ class Worker:
         self._written = set()
         self._carried = set()
         self._stale = set(scene.get("stale") or ())
+        self._releases = None
         files = scene.get("files") or []
         if not files:
             log.info("scene %s: no file attached, skipping", scene["id"])
@@ -512,6 +517,9 @@ class Worker:
                                    f"covered by {covered.name}")
 
         self.store.update(target=lang, position=0.0)
+        ready_made = self._from_moansubs(local, scene, src, lang, duration)
+        if ready_made is not None:
+            return ready_made
         salvage_new = False
         asr_model = cfg.model.name
 
@@ -566,8 +574,34 @@ class Worker:
         return outcomes.Target(lang, outcomes.WRITTEN, f"{len(cues)} cues",
                                new_caption=new or salvage_new)
 
+    def _from_moansubs(self, local, scene, src, lang, duration):
+        """The target, if somebody already made this subtitle, else None."""
+        if not self.moansubs.enabled:
+            return None
+        if self._releases is None:
+            self.store.update(stage="looking on MoanSubs")
+            self._releases = self.moansubs.releases(
+                local, duration, self.library.fingerprints(scene))
+        track = self.moansubs.pick(self._releases, lang)
+        if track is None:
+            return None
+        made = "machine-made" if track.get("generated") else "human-made"
+        what = f"{made}, MoanSubs track {track['id']}"
+        if self.cfg.run.dry_run:
+            log.info("  [dry run] would take %s from MoanSubs (%s)", lang, what)
+            return outcomes.Target(lang, outcomes.DRY_RUN, what)
+        cues = self.moansubs.fetch(track, duration)
+        if cues is None:
+            return None
+        log.info("  %s: %s, not transcribing", lang, what)
+        # Written as it came: our marker would claim somebody else's work.
+        wrote = self.write(cues, local, scene, src, lang, duration, ours=False)
+        new = any(not captions.registered(scene, lang, ext=f) for f in wrote)
+        return outcomes.Target(lang, outcomes.WRITTEN,
+                               f"{len(cues)} cues, {what}", new_caption=new)
+
     def write(self, cues, local, scene, src, lang, duration, mt_model="",
-              asr_model=""):
+              asr_model="", ours=True):
         """Add the generation marker and write every requested format that
         `should_write` allows; returns the formats written.
 
@@ -593,6 +627,8 @@ class Worker:
             template=cfg.annotate.text or subtitles.DEFAULT_TEMPLATE,
         )
         note = prov.as_json(cues=len(cues))
+        if not ours:
+            annotated, note = cues, None
         wrote = []
         for fmt in cfg.output.formats:
             dest = subtitles.dest_for(local, lang, fmt)
@@ -629,7 +665,7 @@ class Worker:
             wrote.append(fmt)
             log.info("  wrote %s (%d cues)", dest.name, len(cues))
             self.store.add_completed(f"{dest.name} — {len(cues)} cues")
-            if cfg.annotate.sidecar:
+            if cfg.annotate.sidecar and ours:
                 # Optional, and the subtitle has landed: a sidecar that cannot
                 # be written (a filename that is not valid UTF-8 cannot be
                 # encoded into it) must not fail the target.

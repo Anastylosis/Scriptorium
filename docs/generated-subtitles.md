@@ -70,10 +70,40 @@ something the marker already says. Stash ignores the extension.
 The exact wire format of the marker and the JSON is specified in
 [spec/provenance/SPEC.md](../spec/provenance/SPEC.md).
 
+## Looking on MoanSubs first
+
+[moansubs](https://moansubs.org) is a shared subtitle database. With
+`MOANSUBS=human` each video is looked up there before it is transcribed, and a
+subtitle a person made is downloaded instead. `MOANSUBS=any` takes a
+machine-made one as well, when there is no human-made one.
+
+**What is sent.** The first 5 of the 16 characters of the file's hash (oshash)
+and, if known, its visual fingerprint (phash) in five pieces. The server
+answers with everything in those groups and the comparison is done here, so it
+is not told which one matched, though a download names the subtitle fetched.
+Together the five pieces are the whole phash. No title, path or name is sent.
+In Cove and Stash mode, nothing is sent for videos you have not tagged.
+
+**What matches.** The very same file, or the same video in another encode:
+a phash at most 4 bits apart and a length within a second. The phash comes from
+Stash or Cove, so generate it there; without it, and always in folder mode,
+only the identical file is found, which is rare. A subtitle people voted down,
+reported out of step, or marked as forced is passed over, as is one that runs
+past the end of the video.
+
+**What is written.** The subtitle under its usual name, without the
+`[scriptorium]` marker, since it is not ours. It therefore counts as hand-made:
+`REGENERATE=if-ours` leaves it alone, and so does folder mode when the video
+is replaced. A machine-made one keeps the marker it came with.
+
+The spoken language is still detected first. If MoanSubs does not answer, the
+video is transcribed as usual and the server is left alone for ten minutes.
+
 ## Sharing what you make
 
 Scriptorium is self-contained: no account, no API key, nothing leaves the
-machine but the requests you configure to your own Stash and your own Ollama.
+machine but the requests you configure to your own Stash and your own Ollama,
+and the MoanSubs lookup above if you turn it on.
 Sharing a subtitle it made is a separate tool and a deliberate step, and
 nothing here changes if you never take it.
 

@@ -145,7 +145,8 @@ def test_a_video_is_shaped_like_a_stash_scene():
                                caps=[("eng", "SRT"), ("en", "vtt")], title="A"))
     assert s == {
         "id": "7", "title": "A",
-        "files": [{"path": "/media/a.mp4", "duration": 60.0}],
+        "files": [{"path": "/media/a.mp4", "duration": 60.0,
+                   "fingerprints": []}],
         "tags": [{"id": "1", "name": ""}],
         "performers": [],
         "captions": [{"language_code": "eng", "caption_type": "srt"},
@@ -157,7 +158,7 @@ def test_a_video_is_shaped_like_a_stash_scene():
 def test_the_primary_file_is_used_not_the_first():
     s = scene_from_video(video(7, "/media/a.mp4", caps=[("en", "srt")],
                                extra_file="/media/other.mp4"))
-    assert s["files"] == [{"path": "/media/a.mp4", "duration": 60.0}]
+    assert [f["path"] for f in s["files"]] == ["/media/a.mp4"]
     assert s["captions"] == [{"language_code": "en", "caption_type": "srt"}]
 
 

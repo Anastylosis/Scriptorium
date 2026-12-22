@@ -151,6 +151,15 @@ def _list(env, name, default):
     return [p.strip() for p in raw.split(",") if p.strip()]
 
 
+def _moansubs(env):
+    raw = _get(env, "MOANSUBS", "off").lower()
+    if raw in _FALSE:
+        return "off"
+    if raw not in ("human", "any"):
+        raise ConfigError(f"MOANSUBS must be off, human or any, got {raw!r}")
+    return raw
+
+
 def _extra_junk(env):
     out = _list(env, "EXTRA_JUNK", [])
     for phrase in out:
@@ -275,6 +284,12 @@ class OllamaCfg:
 
 
 @dataclass(frozen=True)
+class MoanSubsCfg:
+    mode: str = "off"          # off | human | any
+    url: str = "https://moansubs.org"
+
+
+@dataclass(frozen=True)
 class AnnotateCfg:
     mode: str = "end"          # none | start | end
     text: str = ""             # empty means the built-in template
@@ -334,6 +349,7 @@ class Config:
     model: ModelCfg = field(default_factory=ModelCfg)
     tags: TagsCfg = field(default_factory=TagsCfg)
     ollama: OllamaCfg = field(default_factory=OllamaCfg)
+    moansubs: MoanSubsCfg = field(default_factory=MoanSubsCfg)
     annotate: AnnotateCfg = field(default_factory=AnnotateCfg)
     output: OutputCfg = field(default_factory=OutputCfg)
     run: RunCfg = field(default_factory=RunCfg)
@@ -463,6 +479,10 @@ def _build(env) -> Config:
             mode=_translate_mode(env),
             api=_llm_api(env),
             api_key=_get(env, "LLM_API_KEY", ""),
+        ),
+        moansubs=MoanSubsCfg(
+            mode=_moansubs(env),
+            url=_get(env, "MOANSUBS_URL", MoanSubsCfg().url).rstrip("/"),
         ),
         annotate=AnnotateCfg(
             mode=_get(env, "ANNOTATE", "end").lower(),

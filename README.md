@@ -136,7 +136,12 @@ transcripts, failures.
 
 ## Sharing to MoanSubs
 
-Nothing leaves your machine unless you send it. If you want to share what you
+Set `MOANSUBS=human` to use a subtitle somebody already made, when
+[moansubs](https://moansubs.org) has one, instead of transcribing. It is off by
+default, and [what it sends](docs/generated-subtitles.md#looking-on-moansubs-first)
+is hashes of the file, never its name.
+
+Nothing else leaves your machine unless you send it. If you want to share what you
 make, [MoanDrop](https://github.com/Anastylosis/MoanDrop) is the client for
 [moansubs](https://moansubs.org) — check whether a subtitle already exists
 before spending CPU on one:
