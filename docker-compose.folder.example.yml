@@ -23,6 +23,8 @@ services:
       # translation into languages Whisper cannot produce directly.
       # - OLLAMA_URL=http://ollama:11434
       # - OLLAMA_MODEL=translategemma:4b
+    # Whisper only notices a stop between chunks of audio.
+    stop_grace_period: 1m
     restart: unless-stopped
 
   # Optional. Start with: docker compose --profile translate up -d
