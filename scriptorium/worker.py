@@ -474,8 +474,9 @@ class Worker:
                    else "exists")
             log.info("  %s.%s %s, skipping", lang, "/".join(formats), why)
             # A scan lost to a kill, or a file from folder mode: on disk, but
-            # nothing would ever ask the library to attach it.
-            unlisted = scene.get("captions") is not None and any(
+            # nothing would ever ask the library to attach it. A Stash without
+            # captions says null; one that cannot tell leaves the field out.
+            unlisted = "captions" in scene and any(
                 _visible(subtitles.dest_for(local, lang, f))
                 and not captions.registered(scene, lang, ext=f)
                 for f in formats)

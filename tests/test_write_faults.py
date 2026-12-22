@@ -162,11 +162,17 @@ def test_a_request_withdrawn_while_queued_is_not_worked_on(tmp_path):
     assert client.updates == [("1", ["d"])]
 
 
-@pytest.mark.parametrize("caps, scans", [((), 1), ((("en", "srt"),), 0)])
+@pytest.mark.parametrize("caps, scans", [
+    ((), 1), (None, 1), ("absent", 0), ((("en", "srt"),), 0)])
 def test_an_existing_subtitle_is_scanned_only_if_unlisted(tmp_path, caps, scans):
     v = video(tmp_path / "a.mp4")
     (tmp_path / "a.en.srt").write_text("1\n")
-    client = Stash([scene("1", v, caps=caps)])
+    sc = scene("1", v, caps=caps if isinstance(caps, tuple) else ())
+    if caps is None:
+        sc["captions"] = None        # how Stash says a scene has none
+    elif caps == "absent":
+        del sc["captions"]           # a Stash without the field
+    client = Stash([sc])
     stash_worker(client).run()
     assert client.updates == [("1", ["d"])]
     assert len(client.scans) == scans
