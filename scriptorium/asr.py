@@ -239,7 +239,8 @@ def clean(segments, on_progress=None, words=False, hotwords="", junk=()):
     not stall through a long run of junk.
     """
     out, prev, repeats = [], None, 0
-    echo = _plain(hotwords)
+    # A single name may well be spoken; the list of them is the hint.
+    echo = _plain(hotwords) if "," in hotwords else ""
     for s in segments:
         if on_progress is not None:
             on_progress(s.end)
@@ -254,8 +255,7 @@ def clean(segments, on_progress=None, words=False, hotwords="", junk=()):
             continue
         if junk and any(p.fullmatch(_plain(text)) for p in junk):
             continue
-        # A single name may well be spoken; the list of them is the hint.
-        if " " in echo and _plain(text) == echo:
+        if echo and _plain(text) == echo:
             continue
         norm = re.sub(r"\W+", "", text.lower())
         if norm == prev:

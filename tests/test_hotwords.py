@@ -103,3 +103,8 @@ def test_a_stash_without_the_field_still_answers_the_queue(monkeypatch, lacks):
     assert c.want("performers { name }") is not lacks
     c.find_tagged_scenes(["1"])
     assert ("performers" in sent[-1]) is not lacks
+
+
+def test_one_full_name_can_be_spoken():
+    got = asr.clean([seg("Anna Example!")], hotwords="Anna Example")
+    assert [c[2] for c in got] == ["Anna Example!"]
