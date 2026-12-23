@@ -552,6 +552,18 @@ def test_an_extra_slash_leads_to_the_page_its_links_work_on(served, path):
     assert call(port, "GET", path + "/?q=a")[:2] == (302, f"..{path}?q=a")
 
 
+def test_a_line_break_in_the_query_adds_no_header(served):
+    port, _ = served()
+    assert call(port, "GET", "/status/?q=a%0D%0ASet-Cookie:x")[:2] == (
+        302, "../status?q=a%0D%0ASet-Cookie%3Ax")
+
+
+@pytest.mark.parametrize("path", ["/page.py", "/../page.py", "/%2e%2e/page.py"])
+def test_only_the_listed_files_are_served(served, path):
+    port, _ = served()
+    assert call(port, "GET", path)[0] == 404
+
+
 def test_a_broken_url_does_not_take_the_settings_page_down(served):
     port, _ = served({"LLM_URL": "http://[bad"})
     assert call(port, "GET", "/settings")[0] == 200

@@ -7,7 +7,7 @@ import threading
 import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from . import __version__, page
 from .logsetup import redact
@@ -79,7 +79,11 @@ class Store:
             return snap
 
 
-_ASSETS = {"/app.js": "text/javascript", "/style.css": "text/css"}
+_ASSETS = {"/app.js": (page.WEB / "app.js", "text/javascript"),
+           "/style.css": (page.WEB / "style.css", "text/css")}
+# With an extra slash the page's relative links break, which also have to work
+# behind a proxy that serves it under a path.
+_REDIRECTS = {"/status/": "../status", "/settings/": "../settings"}
 _HTML = "text/html; charset=utf-8"
 _JSON = "application/json"
 
@@ -138,12 +142,10 @@ def make_handler(store, ring, control, history=None, cfg=None):
             if not self._known():
                 return
             query = dict(parse_qsl(url.query))
-            # The page's links are relative, for a proxy that serves it under
-            # a path, so an extra slash would break every one of them.
-            if url.path in ("/status/", "/settings/"):
+            if url.path in _REDIRECTS:
                 self.send_response(302)
-                self.send_header("Location", f"..{path}"
-                                 + (f"?{url.query}" if url.query else ""))
+                self.send_header("Location", _REDIRECTS[url.path]
+                                 + (f"?{urlencode(query)}" if query else ""))
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
@@ -162,8 +164,8 @@ def make_handler(store, ring, control, history=None, cfg=None):
                                         "parts": page.settings_parts(store, cfg)}),
                            _JSON)
             elif path in _ASSETS:
-                self._send(200, (page.WEB / path[1:]).read_bytes(),
-                           _ASSETS[path] + "; charset=utf-8",
+                file, ctype = _ASSETS[path]
+                self._send(200, file.read_bytes(), ctype + "; charset=utf-8",
                            "max-age=31536000, immutable")
             elif path == "/json":
                 snap = store.snapshot()
