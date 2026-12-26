@@ -53,6 +53,22 @@ for anything produced while `ANNOTATE=none`.
 
 `OVERWRITE=1` still works and means `always`.
 
+### Fixing the timing without transcribing again
+
+Subtitles made before 0.9.1 can hold a line on screen for minutes, and wrote
+long sentences as one block. `scripts/retime.py` applies the current rules to
+those files: end times move earlier, long blocks are split, and no word
+changes. Without `--write` it only counts:
+
+```sh
+docker run --rm -v /path/to/videos:/media -v "$PWD/scripts":/app/scripts:ro \
+  --entrypoint python3 ghcr.io/anastylosis/scriptorium:latest \
+  /app/scripts/retime.py /media
+```
+
+To change the files, add `--backup /some/mounted/folder --write`; every
+original is copied there first. Files without our marker are left alone.
+
 ## VTT and provenance
 
 `OUTPUT_FORMATS=vtt` writes WebVTT instead of SubRip; `OUTPUT_FORMATS=srt,vtt`
