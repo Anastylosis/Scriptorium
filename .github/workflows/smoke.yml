@@ -11,6 +11,7 @@ on:
       - scripts/smoke.sh
       - .github/workflows/smoke.yml
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
   group: smoke-${{ github.ref }}

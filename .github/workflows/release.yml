@@ -30,10 +30,22 @@ jobs:
             exit 1
           fi
 
+  # A tag can sit on a commit whose own runs failed or never finished.
+  ci:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      id-token: write
+
+  smoke:
+    needs: version
+    uses: ./.github/workflows/smoke.yml
+
   # The whole build/attest/scan pipeline is shared. Nothing about it was ever
   # specific to this project — it had simply been copied.
   docker:
-    needs: version
+    needs: [version, ci, smoke]
     uses: Anastylosis/.github/.github/workflows/docker-publish.yml@v1
     permissions:
       contents: read
