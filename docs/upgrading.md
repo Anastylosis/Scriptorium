@@ -3,6 +3,14 @@
 Pull the new image and restart. Settings, tags, markers, the ledger and
 existing subtitles carry over between the versions below unless noted.
 
+## 0.13.1
+
+- **onnxruntime's telemetry is off.** The library that finds speech in the
+  audio connects to Microsoft by default since its version 1.29, which images
+  since at least 0.9.0 contain. On an older image, set `ORT_DISABLE_TELEMETRY=1` on
+  the container.
+- **`RUN_ONCE=1` says when it skipped videos** changed within `WATCH_MIN_AGE`.
+
 ## 0.13
 
 The status page is new; nothing about subtitles or tags changes, and you can go back to 0.12.

@@ -78,3 +78,11 @@ def test_the_dockerfile_declares_the_build_arg_the_workflow_sends():
     for workflow in ("release.yml", "docker-dev.yml"):
         text = (ROOT / ".github" / "workflows" / workflow).read_text()
         assert "version-build-args: true" in text, workflow
+
+
+def test_the_image_turns_library_telemetry_off():
+    # onnxruntime, which faster-whisper uses, reports to Microsoft by default
+    # since 1.29, and reads this only from the environment.
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    assert "ORT_DISABLE_TELEMETRY=1" in dockerfile
+    assert "HF_HUB_DISABLE_TELEMETRY=1" in dockerfile

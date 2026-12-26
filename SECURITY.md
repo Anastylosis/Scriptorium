@@ -40,6 +40,10 @@ Scriptorium makes outbound requests to:
 Nothing is sent to any analytics service or other third party. Subtitle text
 never leaves your network unless you point the LLM URL at something remote.
 
+The image turns off the telemetry of the libraries it contains:
+`ORT_DISABLE_TELEMETRY=1` for onnxruntime, which images before 0.13.1 left on,
+and `HF_HUB_DISABLE_TELEMETRY=1` for the model download.
+
 ## The status page
 
 The page on port 8088 is open to anyone who can reach it unless you set
