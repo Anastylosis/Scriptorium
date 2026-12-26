@@ -3,6 +3,43 @@
 Pull the new image and restart. Settings, tags, markers, the ledger and
 existing subtitles carry over between the versions below unless noted.
 
+## 1.0
+
+From here on, [What stays the same](stability.md) applies. A few settings that
+never worked as meant now stop the container at startup, with a message saying
+which:
+
+- **A turbo model as `TRANSLATE_MODEL`.** It wrote the spoken language into
+  `.en.srt`.
+- **A user name or password inside `STASH_URL`, `COVE_URL`, `LLM_URL`,
+  `OLLAMA_URL` or `MOANSUBS_URL`.** Such addresses never connected, and the
+  password could show in the log.
+- **`BEAM_SIZE` below 1, `THREADS` below 0, `POLL_SECONDS` above a year**, and
+  wildcards in `WATCH_EXTENSIONS` other than a leading `*.`.
+
+What behaves differently:
+
+- **Folder mode keeps your corrections** to a generated subtitle when the video
+  changes, for subtitles made from this version on.
+- **Folder mode does not start with a `ledger.json` it may not read**, instead
+  of replacing it. A corrupt one is kept as `ledger.json.bad`.
+- **With nested `WATCH_DIRS`** such as `/media/films,/media`, markers in the
+  outer folder now apply to the inner one in any order.
+- **`REGENERATE=always` no longer replaces a hand-made subtitle** in a language
+  you did not ask for.
+- **`IGNORE_TAGS` also works with `TAG_DISCOVERY=false`.**
+- **Taking off one of several request tags** while the scene waits is honoured.
+- **A silent scene is done, not failed**, also when its language would need an
+  LLM that is not set up.
+- **The status page cannot be shown in a frame on another site**, such as a
+  dashboard. Link to it instead.
+- **`/json`** has a [list of fields](how-it-works.md#status-page) you can rely
+  on. It gained `library`, and the scene fields are now empty when idle.
+
+`scripts/retime.py` is now in the image. If you ran the 0.13.2 one with
+`--backup` on a folder around your library, on two folders of the same name, or
+on a backup disk that filled up, some originals were not kept.
+
 ## 0.13.2
 
 Nothing changes in how the container works. New in the repository is

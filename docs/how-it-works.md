@@ -217,13 +217,34 @@ reported, a lookup that fails is ignored, and `UPDATE_CHECK=0` turns the
 lookup off. Images with no release tag skip it.
 
 `http://<host>:8088/json` returns the same state as JSON if you'd rather
-poll it from somewhere else. `upcoming` and `held` name at most 50 scenes each;
-`queue` and `held_count` are the full counts. `/healthz` answers `ok` while
-the page is up, without a password.
+poll it from somewhere else. `/healthz` answers `ok` while the page is up,
+without a password. Times are seconds since 1970, and lengths are in seconds.
+
+| Field of `/json` | Meaning |
+|---|---|
+| `version` | The running version |
+| `library` | `stash`, `cove` or `folder` |
+| `status` | `starting`, `idle`, `working`, `paused` or `error` |
+| `paused` | Whether it is paused, or will be after the current scene |
+| `started`, `next_poll` | When it started; when it looks for work again, `null` while working |
+| `queue`, `upcoming` | How many scenes are waiting, and the first 50: `id`, `title`, `targets` |
+| `held_count`, `held` | How many are held back, and the first 50: `id`, `title`, `why`, `tries`, `budget`, `due` |
+| `scene`, `scene_id`, `started_scene` | The scene being worked on, its id, and since when |
+| `targets`, `target` | The languages it is asked for, and the one in hand |
+| `source_lang`, `lang_confidence` | The language heard, and how sure that is, from 0 to 1 |
+| `duration`, `position` | Its length, and how far the work has got |
+| `request_tags` | The requests now being accepted |
+| `health` | For each server used: `ok`, `detail`, and `at`, when that was seen |
+| `update` | A newer release, or `null` |
+
+The scene fields are `null`, zero or empty when nothing is being worked on.
+Texts such as `why` and `detail` are for people, and their wording changes.
+Anything else in the answer belongs to the page.
 
 `http://<host>:8088/history` returns the last 100 finished scenes as JSON,
 newest first, each with `at`, `id`, `title`, `path`, `ok`, `summary`, `library`
-and `asked` (the request tags). They
+and `asked` (the request tags). `at` is a local time as text, and the wording of
+`summary` may change. They
 are also appended to `history.jsonl` in `STATE_DIR` (trimmed to 1000 lines at
 startup), so they survive a restart. Where that directory does not exist or
 is not writable, as is common in Stash mode, the history is kept in memory

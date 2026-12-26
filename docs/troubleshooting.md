@@ -107,7 +107,8 @@ mapping are working and this one file is really gone. If the folder that held
 it is there but empty, as when one of several mounts drops, the scene keeps its
 request instead and is looked at again on the next poll while the rest of the
 queue carries on. Deleting the only video in a folder looks the same from here:
-clean the library, or remove the request tag. If no scene's file is visible — a wrong
+clean the library, or remove the request tag. If the folder itself is gone, not
+just empty, its scenes count as deleted and are marked failed. If no scene's file is visible — a wrong
 `PATH_TO`, a media mount that is not there, or one that drops halfway through
 the queue — nothing is tagged. The status page shows an error naming
 `PATH_FROM` and `PATH_TO`, the worker stops working through that poll, and it
@@ -117,6 +118,10 @@ every request still in place.
 The flip side: a missing file that is the only scene in the queue gives no
 evidence either way, so the error stays until the file is back or its
 request tag is removed.
+
+When the outcome itself cannot be recorded, because Stash or Cove refuses the
+change or `STATE_DIR` is full, the scene is held back and tried again after 5
+minutes, then 10, up to an hour.
 
 ## Model will not load, or the media folder is not writable
 
@@ -137,7 +142,8 @@ scenes in the read-only folder are tagged `subs:failed` and the rest carry on;
 once the mount is fixed, re-add the request tag. In folder mode nothing is
 recorded for them, so they are offered again on every poll and succeed once the
 folder is writable. Check the mount is not
-read-only and that `PUID`/`PGID` may write to it. A scene whose subtitles
+read-only and that `PUID`/`PGID` may write to it (the command is in
+[SECURITY.md](../SECURITY.md#filesystem)). A scene whose subtitles
 already exist, or are covered by an equivalent spelling such as `.eng.srt`, and
 that would not be rewritten, is not held up by this.
 

@@ -8,7 +8,9 @@ Nothing else changes — same models, same marker, same status page.
 is the whole setup: mount your videos at `/media`, keep `/state` on a volume
 (it holds the ledger), and `WATCH_DIRS=/media` switches folder mode on.
 
-`WATCH_DIRS` takes several directories, comma-separated.
+`WATCH_DIRS` takes several directories, comma-separated. One that is missing
+or cannot be read is skipped and the others carry on. Symbolic links to
+directories are not followed.
 
 `STASH_URL` must be left unset — it has a default, so setting both is refused
 rather than guessed at.
@@ -66,7 +68,10 @@ a marker asks for a language it has not been asked for before — so `touch
 subs.es` in a finished directory re-opens every video in it — or when a
 subtitle it wrote is deleted, or when `OUTPUT_FORMATS` gains a format. When the video itself changed, the subtitles the
 worker wrote for the old version (the ones carrying its marker) are redone
-whatever `REGENERATE` says; a hand-made one is left alone. One the redo could
+whatever `REGENERATE` says; a hand-made one is left alone, and so is one of
+the worker's that you have corrected since. It can tell by a checksum kept in
+`written.json`, so not for subtitles made before 1.0: take the marker line out
+of those, or their corrections are lost when the video changes. One the redo could
 not replace stays where it is, and is offered again only at a start-up with
 `WATCH_RETRY_FAILED=1`. One for a language the new video no longer produces
 (`auto`, and it now speaks another, or a request narrowed to other languages)
@@ -86,9 +91,22 @@ long as your library rather than growing forever. A directory that suddenly read
 
 Subtitles already sitting beside a video are read the way Stash's caption list
 is, so a hand-made `movie.eng.srt` still means `movie.en.srt` is pointless
-(per format: with `OUTPUT_FORMATS=vtt`, `movie.en.vtt` is still written),
-and [`REGENERATE`](generated-subtitles.md#regenerating) behaves exactly as it
-does with Stash.
+(with `OUTPUT_FORMATS=vtt`, `movie.en.vtt` is still written; with both formats,
+`movie.eng.srt` stands for both). The extension must be in lower case: a
+`movie.en.SRT` is not seen.
+
+[`REGENERATE`](generated-subtitles.md#regenerating) decides about existing
+files as it does with Stash, but only for videos that are offered: a finished
+one is not offered again because the setting or the model changed. To redo a
+whole library, stop the container, delete `ledger.json`, set
+`REGENERATE=if-ours` and start it again.
+
+Two videos with the same name but for the extension share one subtitle name;
+the second is marked failed. If you delete the first, use Retry on the status
+page or `WATCH_RETRY_FAILED=1`.
+
+Taking a marker away does not stop videos already in the queue: they are done
+as they were asked for.
 
 ## Files still arriving
 

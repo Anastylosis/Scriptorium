@@ -64,6 +64,8 @@ en: written (412 cues)
 
 A scene with no speech in it counts as done, not failed — there was nothing
 to produce.
+A video with no audio track at all is marked failed: that is more often a broken
+file than a silent film.
 
 Only `subs:en`, `subs:done` and `subs:failed` are created for you
 (`CREATE_TAGS`, `DONE_TAG`, `FAILED_TAG`). To request another language, make

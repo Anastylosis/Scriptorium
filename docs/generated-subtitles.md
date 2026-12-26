@@ -44,10 +44,14 @@ renamed — are recognised too, forever:
 |---|---|
 | `never` (default) | Leave any existing subtitle alone |
 | `if-ours` | Replace files carrying the marker; never touch hand-made or downloaded ones |
-| `always` | Replace everything |
+| `always` | Replace everything in the languages asked for |
 
 `if-ours` is the one worth knowing about — it lets you re-run the whole library
 with a better model without destroying subtitles you wrote or sourced yourself.
+Corrections made to a file that still has the marker are lost, so take the
+marker line out of a subtitle you have edited. In folder mode, finished videos
+are only offered again once `ledger.json` is deleted; see
+[Folder mode](folder-mode.md#what-stops-it-doing-the-same-file-twice).
 It only recognises files written with an annotation, so it does nothing useful
 for anything produced while `ANNOTATE=none`.
 
@@ -61,13 +65,17 @@ those files: end times move earlier, long blocks are split, and no word
 changes. Without `--write` it only counts:
 
 ```sh
-docker run --rm -v /path/to/videos:/media -v "$PWD/scripts":/app/scripts:ro \
+docker run --rm -v /path/to/videos:/media \
   --entrypoint python3 ghcr.io/anastylosis/scriptorium:latest \
   /app/scripts/retime.py /media
 ```
 
 To change the files, add `--backup /some/mounted/folder --write`; every
-original is copied there first. Files without our marker are left alone.
+original is copied there first, and a file is only changed once its copy is
+complete. Files without our marker are left alone.
+
+Do not run it on subtitles made with `WORD_TIMESTAMPS=1`. Their end times are
+already the real ones, and it would shorten them to the time they take to read.
 
 ## VTT and provenance
 
@@ -119,9 +127,11 @@ video is transcribed as usual and the server is left alone for ten minutes.
 
 ## Sharing what you make
 
-Scriptorium is self-contained: no account, no API key, nothing leaves the
-machine but the requests you configure to your own Stash and your own Ollama,
-and the MoanSubs lookup above if you turn it on.
+Scriptorium needs no account and no API key. It talks to your own Stash or
+Cove and your own LLM server, downloads the Whisper model from Hugging Face,
+and asks GitHub once a day for a newer release (`UPDATE_CHECK=0` stops that).
+MoanSubs is only contacted if you turn it on. The whole list is in
+[SECURITY.md](../SECURITY.md#network).
 Sharing a subtitle it made is a separate tool and a deliberate step, and
 nothing here changes if you never take it.
 

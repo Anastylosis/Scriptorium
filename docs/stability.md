@@ -18,12 +18,13 @@ A minor version may add settings, fields and files.
 - **Recognising our own files:** the `[scriptorium]` marker, and the older
   `[stash-subs]` one, are recognised forever. The provenance format is in
   [its specification](../spec/provenance/SPEC.md).
-- **State:** a newer version reads the `ledger.json`, `fetched.json` and
-  `history.jsonl` of every version since 0.11. Going back to an older version
+- **State:** a newer version reads the `ledger.json`, `fetched.json`,
+  `written.json` and `history.jsonl` of every version since 0.11. Going back to an older version
   is not promised.
 - **Container paths:** `/models` and `/state`, and port 8088.
 - **HTTP:** `/healthz` answers without a password. The fields of `/json` and
-  `/history` keep their names and meaning; new ones may appear.
+  `/history` [listed here](how-it-works.md#status-page) keep their names and
+  meaning; new ones may appear.
 
 ## Not promised
 
@@ -31,5 +32,6 @@ A minor version may add settings, fields and files.
   change them; existing subtitles are not redone for it.
 - The log's wording, and the look of the status page and the addresses it uses
   itself (`/live`, `/poll`, `/pause`, `/resume`, `/retry`).
+- The wording of texts in `/json` and `/history`, and fields not in that list.
 - The default model, and speed or memory use.
 - The Python modules. Scriptorium is a container, not a library.

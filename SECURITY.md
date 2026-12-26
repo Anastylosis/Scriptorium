@@ -65,6 +65,10 @@ pause the worker and queue a failed scene again.
   rebinds its DNS name to your server's address could read the page and press
   its buttons through your browser. `HTTP_PASSWORD` prevents that, as does a
   proxy that only answers to its own name.
+- Pages on other sites cannot show the page in a frame, so they cannot trick
+  you into pressing its buttons.
+- At most 32 connections are served at once, and a request that takes longer
+  than 30 seconds to arrive is dropped.
 - Binding is controlled by `HTTP_HOST`. It defaults to `0.0.0.0` because the
   container's port must be reachable from the host to be published at all;
   restrict exposure with Docker's port mapping rather than by binding wider
@@ -75,7 +79,8 @@ pause the worker and queue a failed scene again.
 The worker writes subtitle files next to your videos, in the directory Stash
 reports for each scene. It never deletes or modifies a video, and it will not
 overwrite or delete an existing subtitle unless you set `REGENERATE`. One
-exception: in folder mode, a subtitle it wrote itself (carrying its marker) for
+exception: in folder mode, a subtitle it wrote itself (carrying its marker,
+and not edited since) for
 a video that has since changed is rewritten, or removed if the new version no
 longer needs that language (together with its `.scriptorium.json` sidecar,
 if any), whatever `REGENERATE` says.
@@ -86,7 +91,15 @@ official Stash image. Set `PUID` and `PGID` to drop to a UID and GID that can
 write to your library once startup is done; subtitles are then owned by that
 user on the host. Both must be set, or the group stays root. The model
 directory (and the state directory in folder mode) must be writable by that
-identity, or the worker logs a warning naming it. If you would rather it did
+identity, or the worker logs a warning naming it. New, empty volumes are handed
+over to it by themselves; for one already in use, run once, with your volume
+and your numbers:
+
+```sh
+docker run --rm -v scriptorium-models:/v alpine chown -R 1000:1000 /v
+```
+
+If you would rather it did
 not run as root at all, set `user:` in your compose file to a UID that can
 write to your library instead.
 

@@ -15,7 +15,7 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 |---|---|---|
 | `DRY_RUN` | `0` | Log what would be written, write no subtitle, leave the tags on scenes alone. Missing `subs:` tags are still created in Stash or Cove. Without `RUN_ONCE`, each scene is looked at once per start-up, not on every poll |
 | `RUN_ONCE` | `0` | Drain the queue and exit, for cron-style use |
-| `POLL_SECONDS` | `120` | Queue poll interval, in seconds (at least 1) |
+| `POLL_SECONDS` | `120` | Queue poll interval, in seconds, from 1 to 31536000 (a year) |
 | `REGENERATE` | `never` | `never`, `if-ours`, `always` — see [Regenerating](generated-subtitles.md#regenerating) |
 | `OVERWRITE` | `0` | Older spelling; `1` means `REGENERATE=always`. Ignored when `REGENERATE` is set |
 | `MIN_LANG_CONFIDENCE` | `0` | A number from 0 to 1. A scene whose detected language scores below it ends as failed instead of being transcribed. `0` is off. See [How it works](how-it-works.md#routing) |
@@ -31,17 +31,17 @@ Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `MODEL` | `large-v3-turbo` | Whisper model. `large-v3` is slower, a bit more accurate, and can translate to English |
+| `MODEL` | `large-v3-turbo` | Whisper model. `large-v3` is slower, a bit more accurate, and can translate to English. Downloaded from huggingface.co |
 | `MODEL_DIR` | `/models` | Where models are downloaded; mount a volume here |
-| `THREADS` | `6` | Physical performance cores — see [Performance](how-it-works.md#performance-and-thread-count) |
-| `BEAM_SIZE` | `5` | Lower to `1` for ~2× speed at some accuracy cost |
+| `THREADS` | `6` | Physical performance cores, or `0` to let the library choose — see [Performance](how-it-works.md#performance-and-thread-count) |
+| `BEAM_SIZE` | `5` | At least 1. Lower to `1` for ~2× speed at some accuracy cost |
 | `COMPUTE_TYPE` | `int8` | CTranslate2 compute type |
 | `DEVICE` | `cpu` | The published image is CPU-only; anything else is warned about at startup and the model fails to load at the first scene (the poll stops with an error; nothing is tagged failed) |
 | `WORD_TIMESTAMPS` | `false` | Time cues from word timestamps instead of estimating them; slower — see [Cue timing](how-it-works.md#word-timestamps) |
 | `HOTWORDS` | unset | Names and terms to expect, comma-separated — see [Names](how-it-works.md#names) |
 | `HOTWORDS_FROM_LIBRARY` | `0` | Stash and Cove: also expect the names of the scene's performers |
 | `EXTRA_JUNK` | unset | Lines to drop as hallucinations, comma-separated, `*` for any text — see [Hallucination handling](how-it-works.md#hallucination-handling) |
-| `TRANSLATE_MODEL` | unset | Second Whisper model for speech→English, e.g. `large-v3` — see [Turbo cannot translate](translation.md#turbo-cannot-translate) |
+| `TRANSLATE_MODEL` | unset | Second Whisper model for speech→English, e.g. `large-v3`; a turbo model is refused — see [Turbo cannot translate](translation.md#turbo-cannot-translate) |
 | `AUDIO_STREAM` | `0` | Which audio stream of a multi-audio file is transcribed: a 0-based number, or a language code (`ja`, `jpn`) for the first stream tagged with it. Missing streams fall back to `0` — see [Choosing an audio stream](how-it-works.md#choosing-an-audio-stream) |
 
 ## Translation
@@ -115,7 +115,7 @@ See [Cove mode](cove-mode.md).
 |---|---|---|
 | `WATCH_DIRS` | unset | Directories to watch, comma-separated. Setting it is what turns folder mode on. Leave `STASH_URL` unset |
 | `WATCH_LANGS` | `auto` | What a video with no `subs.<lang>` marker near it asks for |
-| `STATE_DIR` | `/state` | Where folder mode keeps its ledger. Both modes also keep `history.jsonl` here when the directory exists and is writable |
+| `STATE_DIR` | `/state` | Where folder mode keeps its ledger. All modes also keep `history.jsonl` here when the directory exists and is writable |
 | `WATCH_MIN_AGE` | `60` | Seconds a file must be untouched before it is picked up |
 | `WATCH_RETRY_FAILED` | `0` | Retry files that failed on an earlier run |
-| `WATCH_EXTENSIONS` | `mp4,mkv,m4v,mov,avi,webm,wmv,flv,ts,mpg,mpeg` | Video extensions to look for |
+| `WATCH_EXTENSIONS` | `mp4,mkv,m4v,mov,avi,webm,wmv,flv,ts,mpg,mpeg` | Video extensions to look for, without `*` or a path |

@@ -55,6 +55,7 @@ web/          app.js and style.css, no build step
 moansubs.py   optional lookup of a ready-made subtitle before transcribing
 history.py    per-scene outcomes in STATE_DIR, served at /history
 updates.py    newer-release check against GitHub; off on 0.0.0 builds
+healthcheck.py  what the image's HEALTHCHECK runs
 ```
 
 `worker.py` knows nothing of Stash, Cove or folders: a library implements the
@@ -122,6 +123,15 @@ tuple; there is no Cue class.
 - `outcomes.Scene.wrote` exists because the ledger cannot rebuild what landed
   from the targets: the salvaged transcript is written under a language nobody
   asked for, by a target that then failed.
+- `written.json` holds a checksum per subtitle we wrote. A stale file whose
+  content no longer matches was corrected by hand: `_is_stale_ours` and
+  `finish()` treat it as hand-made. The checksum is dropped **before** a write
+  and noted after, so a kill between the two does not read as an edit; a file
+  with none (older versions) counts as unedited.
+- An `OSError` reading the ledger refuses to start (the next save would replace
+  a good file); only a corrupt one is set aside and started without.
+- Nested roots are walked outermost first, as it knows the markers above, but
+  queued in the order `WATCH_DIRS` lists them.
 - `WATCH_RETRY_FAILED` retries earlier start-ups' failures, never this run's.
   A file younger than `WATCH_MIN_AGE` is left alone: half a copy gives a short
   transcript nothing fixes.
@@ -267,7 +277,11 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 - A subtitle that exists but is not in the library's caption list still queues
   a rescan: the scan it was owed may have been lost to a kill.
 - Before each scene but the first, `still_wanted` re-reads its tags: a queue
-  can take days, and a request withdrawn meanwhile must not be worked on.
+  can take days, and a request withdrawn meanwhile must not be worked on. Tags
+  taken off are dropped from the scene; ones added wait for the next poll, or
+  `finish()` would take them off unserved.
+- An outcome that cannot be recorded holds the scene back with its own backoff
+  (`_unrecorded`), or `REGENERATE=always` would transcribe it on every poll.
 - A failed rescan stays in `pending` for the next flush (Cove drops a 404): the
   scene is already tagged done, so nothing else would ask again.
 - Done/failed tag ids and the request plan are re-resolved on **every** poll
@@ -315,7 +329,10 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 - `audio._resample` copies each chunk: `to_ndarray()` views a buffer freed
   with the frame, so the audio is otherwise silently wrong. The faster-whisper
   import stays lazy in `Models.get()`: the suite needs no inference stack.
-- The salvage write (source transcript) happens **before** the LLM call.
+- The salvage write (source transcript) happens **before** the LLM call, and
+  never over an existing file, whatever `REGENERATE` says: nobody asked for it.
+- A reused transcript is cached under `("reused", src)`, apart from cues heard
+  here, or a `subs:<src>` target would write somebody's text with our marker.
   `write()` records each scene's destinations: the salvage and `subs:<src>`
   as a target both claim the source-language file and the **second** is
   dropped; dropping the salvage would lose the transcript when the LLM dies.
@@ -352,7 +369,7 @@ Checked on Cove 1.8.0 (`cove.TESTED_VERSION`; other versions log a note):
 
 ## Testing
 
-About 950 tests, ~35 s of pytest (plus lint and `pip install`); no network or model
+About 1100 tests, ~35 s of pytest (plus lint and `pip install`); no network or model
 downloads. A failing `test_provenance_fixtures.py` means the wire format
 changed and every consumer needs updating.
 

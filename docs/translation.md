@@ -92,7 +92,8 @@ raise an error — it silently returns a transcript in the source language.
 Spanish audio tagged `subs:en` would give you Spanish text in a file named
 `.en.srt`.
 
-The worker detects turbo models and routes English output elsewhere. You have
+The worker detects a turbo `MODEL` and routes English output elsewhere, and
+refuses a turbo `TRANSLATE_MODEL` at startup. You have
 two choices:
 
 **Use the LLM** (default, if `OLLAMA_URL` is set). Transcribe with turbo, then
@@ -117,7 +118,9 @@ Tagging `subs:pl` on an English scene that already has `clip.en.srt` costs a
 few seconds of language detection instead of several minutes of Whisper.
 
 That applies to any transcript, not only ones this tool wrote — a hand-made or
-downloaded one is usually a better source than a fresh machine transcript. Our
+downloaded one is usually a better source than a fresh machine transcript. It
+may be `.srt` or `.vtt` and spell the language another way (`clip.eng.srt`); in
+Stash and Cove another spelling is found once the library lists it. Our
 own generation marker is stripped before translating, so it never gets fed to
 the LLM. Set `REUSE_TRANSCRIPT=0` to always transcribe from the audio;
 `REGENERATE=always` implies it, since that is a request to redo the work, and
