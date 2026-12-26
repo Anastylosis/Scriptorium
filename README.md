@@ -164,6 +164,7 @@ moandrop push --generated "Some Scene.mp4" "Some Scene.en.srt"
 - [Configuration](docs/configuration.md) — every environment variable
 - [Troubleshooting](docs/troubleshooting.md)
 - [Upgrading](docs/upgrading.md) — what changes between versions
+- [What stays the same](docs/stability.md) — what you can rely on from 1.0
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## License
