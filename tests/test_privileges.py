@@ -121,3 +121,21 @@ def test_ids_are_optional_and_empty_means_unset():
     assert ident.puid is None and ident.pgid is None
     ident = config.from_env({"PUID": "1000", "PGID": "0"}).identity
     assert (ident.puid, ident.pgid) == (1000, 0)
+
+
+@pytest.mark.parametrize("held,handed", [((), True), (("blob",), False)])
+def test_only_a_new_volume_is_handed_over(monkeypatch, tmp_path, held, handed):
+    Syscalls(monkeypatch)
+    models = tmp_path / "models"
+    models.mkdir()
+    for name in held:
+        (models / name).write_text("")
+    real, given = os.stat, []
+
+    class Roots:
+        st_uid = 0
+    monkeypatch.setattr(privileges.os, "stat", lambda p, *a, **kw: (
+        Roots if p == str(models) else real(p, *a, **kw)))
+    monkeypatch.setattr(os, "chown", lambda *a: given.append(a))
+    privileges.drop_privileges(cfg_for(tmp_path, PUID="1000", PGID="1001"))
+    assert given == ([(str(models), 1000, 1001)] if handed else [])

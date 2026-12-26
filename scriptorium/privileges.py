@@ -18,6 +18,7 @@ def drop_privileges(cfg) -> bool:
         log.warning("PUID/PGID are set but the process is not root (uid %d); ignoring them",
                     os.geteuid())
         return True
+    _hand_over_new_volumes(cfg)
     try:
         # setgroups and setgid need root, so they come before setuid.
         os.setgroups([])
@@ -33,14 +34,33 @@ def drop_privileges(cfg) -> bool:
     return True
 
 
+def _dirs(cfg):
+    return [("MODEL_DIR", cfg.model.directory), ("STATE_DIR", cfg.watch.state_dir)]
+
+
+def _hand_over_new_volumes(cfg):
+    """Docker makes a new volume root's. Only an empty one is changed: what is
+    in any other was put there by somebody."""
+    ident = cfg.identity
+    if ident.puid is None:
+        return
+    for name, path in _dirs(cfg):
+        try:
+            if os.stat(path).st_uid == 0 and not os.listdir(path):
+                os.chown(path, ident.puid, -1 if ident.pgid is None else ident.pgid)
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            log.warning("could not hand %s %s over to PUID: %s", name, path, e)
+
+
 def _check_writable(cfg):
     ident = cfg.identity
     uid = os.geteuid() if ident.puid is None else ident.puid
     gid = os.getegid() if ident.pgid is None else ident.pgid
-    dirs = [("MODEL_DIR", cfg.model.directory)]
-    if cfg.watch.dirs:
-        dirs.append(("STATE_DIR", cfg.watch.state_dir))
-    for name, path in dirs:
+    for name, path in _dirs(cfg):
+        if name == "STATE_DIR" and not cfg.watch.dirs:
+            continue
         if not os.access(_nearest_existing(path), os.W_OK):
             log.warning(
                 "%s %s is not writable by uid:gid %d:%d; chown the volume behind it "
