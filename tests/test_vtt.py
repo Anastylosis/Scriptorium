@@ -4,12 +4,12 @@ import pytest
 
 from scriptorium import config
 from scriptorium.subtitles import (
-    parse,
     MARKER,
     Path,
     Provenance,
     dest_for,
     looks_generated,
+    parse,
     render,
     render_srt,
     render_vtt,
