@@ -2,7 +2,9 @@
 
 import base64
 import hmac
+import io
 import json
+import socket
 import threading
 import time
 from collections import deque
@@ -13,6 +15,10 @@ from . import __version__, page
 from .logsetup import redact
 
 MAX_FORM = 4096
+# Requests served at once, and the seconds each has to arrive. The page shares
+# the worker's process, and with it the limit on open files.
+MAX_CONNECTIONS = 32
+REQUEST_SECONDS = 30
 
 
 class Store:
@@ -27,6 +33,7 @@ class Store:
         self._completed = deque(maxlen=25)
         self._state = {
             "started": time.time(),
+            "library": "",          # stash | cove | folder
             "status": "starting",   # starting | idle | working | paused | error
             "queue": 0,
             # Held back for another try, not counted in queue.
@@ -92,12 +99,38 @@ def _bytes(obj):
     return json.dumps(obj, default=str).encode()
 
 
+class _Timed(io.RawIOBase):
+    """What a client sends, within one deadline: a timeout per read lets one
+    byte every few seconds hold a connection forever."""
+
+    def __init__(self, sock, seconds):
+        self._sock, self._seconds = sock, seconds
+        self._end = time.monotonic() + seconds
+
+    def readable(self):
+        return True
+
+    def readinto(self, buf):
+        left = self._end - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("the request took too long to arrive")
+        self._sock.settimeout(left)
+        try:
+            return self._sock.recv_into(buf)
+        finally:
+            self._sock.settimeout(self._seconds)     # for the answer
+
+
 def make_handler(store, ring, control, history=None, cfg=None):
     password = cfg.server.password if cfg else ""
 
     class Handler(BaseHTTPRequestHandler):
-        # A client that stops sending must not hold its thread forever.
-        timeout = 30
+        timeout = REQUEST_SECONDS
+
+        def setup(self):
+            super().setup()
+            self.rfile.close()
+            self.rfile = io.BufferedReader(_Timed(self.connection, self.timeout))
 
         def _send(self, code, payload, ctype, cache="no-store"):
             self.send_response(code)
@@ -107,9 +140,11 @@ def make_handler(store, ring, control, history=None, cfg=None):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
                              "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                             "img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'")
+                             "img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; "
+                             "frame-ancestors 'self'")
             self.end_headers()
-            self.wfile.write(payload)
+            if self.command != "HEAD":
+                self.wfile.write(payload)
 
         def _known(self):
             """Whether the request carries the password, when there is one.
@@ -132,8 +167,15 @@ def make_handler(store, ring, control, history=None, cfg=None):
             self.end_headers()
             return False
 
+        def do_HEAD(self):
+            self.do_GET()
+
         def do_GET(self):
-            url = urlsplit(self.path)
+            try:
+                url = urlsplit(self.path)
+            except ValueError:
+                self.send_error(400)
+                return
             path = url.path.rstrip("/")
             # For the container's health check, which has no password.
             if path == "/healthz":
@@ -210,6 +252,9 @@ def make_handler(store, ring, control, history=None, cfg=None):
                 note = control.pause()
             elif path == "/resume":
                 note = control.resume()
+            elif path == "/retry" and cfg and cfg.run.dry_run:
+                self.send_error(409, "this is a dry run, nothing is tried again")
+                return
             elif path == "/retry":
                 entry = history and history.ask_again(self._form().get("key", ""))
                 if not entry:
@@ -235,8 +280,31 @@ def make_handler(store, ring, control, history=None, cfg=None):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    def __init__(self, address, handler):
+        if ":" in address[0]:
+            self.address_family = socket.AF_INET6
+        self._free = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(address, handler)
+
+    def process_request(self, request, client_address):
+        if not self._free.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._free.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._free.release()
+
+
 def serve(store, ring, control, host, port, history=None, cfg=None):
-    srv = ThreadingHTTPServer((host, port),
-                              make_handler(store, ring, control, history, cfg))
+    srv = Server((host, port), make_handler(store, ring, control, history, cfg))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

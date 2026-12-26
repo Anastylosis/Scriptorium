@@ -39,8 +39,13 @@ def main(argv=None):
     # Started before the tag setup and any model pull so the page is
     # reachable while those are still running.
     history = History(cfg.watch.state_dir)
-    status.serve(store, ring, control, cfg.server.host, cfg.server.port,
-                 history=history, cfg=cfg)
+    try:
+        status.serve(store, ring, control, cfg.server.host, cfg.server.port,
+                     history=history, cfg=cfg)
+    except (OSError, OverflowError) as e:
+        log.error("could not open the status page on HTTP_HOST=%s HTTP_PORT=%s: %s",
+                  cfg.server.host, cfg.server.port, e)
+        return 2
     log.info("status page on http://%s:%d", cfg.server.host, cfg.server.port)
 
     # A daemon thread: it never delays the model pull or the queue.

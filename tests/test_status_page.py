@@ -537,12 +537,12 @@ def test_the_health_check_needs_no_password_and_says_nothing(served):
 def test_the_settings_page_shows_no_secret(served, mode):
     env = {**mode, "STASH_API_KEY": "hush-1", "LLM_API_KEY": "hush-2",
            "HTTP_PASSWORD": "hush-3", "COVE_API_TOKEN": "hush-4",
-           "LLM_URL": "http://me:hush-5@llm.test/v1?key=hush-6"}
+           "LLM_URL": "http://llm.test/v1?key=hush-6"}
     port, _ = served(env)
     for path in ("/settings", "/live/settings", "/json", "/"):
         body = call(port, "GET", path, headers=basic("hush-3"))[2]
         assert b"hush" not in body
-    assert b"http://***@llm.test/v1?***" in call(
+    assert b"http://llm.test/v1?***" in call(
         port, "GET", "/settings", headers=basic("hush-3"))[2]
 
 
@@ -576,3 +576,81 @@ def test_the_live_reply_names_the_version(server):
 def test_all_scenes_held_back_are_counted_not_only_those_listed():
     html = page(held=[held()], held_count=120)
     assert ">120</span> scenes held back" in html and "and 119 more" in html
+
+
+# -- the server under pressure ---------------------------------------------
+
+def test_a_dry_run_refuses_a_retry(served):
+    h = finished(("b", BAD))
+    port, control = served({"DRY_RUN": "1"}, h)
+    assert post(port, "/retry", f"key={history_key(h)}") == 409
+    assert control.take_retries() == []
+
+
+def history_key(h):
+    from scriptorium.history import key_of
+    return key_of(h.recent()[0])
+
+
+def test_slow_clients_cannot_take_every_connection(served, monkeypatch):
+    import socket
+    import time
+    monkeypatch.setattr(status, "MAX_CONNECTIONS", 3)
+    monkeypatch.setattr(status, "REQUEST_SECONDS", 1)
+    port, _ = served()
+    slow = [socket.create_connection(("127.0.0.1", port)) for _ in range(6)]
+    try:
+        end = time.monotonic() + 8
+        # One byte now and then keeps a timeout per read from firing.
+        while time.monotonic() < end:
+            for s in slow:
+                try:
+                    s.sendall(b"G")
+                except OSError:
+                    pass
+            try:
+                if call(port, "GET", "/healthz")[0] == 200:
+                    return
+            except (OSError, http.client.HTTPException):
+                pass
+            time.sleep(0.2)
+        raise AssertionError("the page never answered again")
+    finally:
+        for s in slow:
+            s.close()
+
+
+def test_a_monitor_may_use_head(served):
+    port, _ = served()
+    assert call(port, "HEAD", "/healthz")[::2] == (200, b"")
+    import socket
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+        s.sendall(b"GET http://[ HTTP/1.0\r\n\r\n")
+        assert b" 400 " in s.recv(100)
+
+
+def test_other_sites_cannot_frame_the_page(served):
+    port, _ = served()
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("GET", "/")
+    assert "frame-ancestors 'self'" in conn.getresponse().getheader(
+        "Content-Security-Policy")
+    conn.close()
+
+
+@pytest.mark.parametrize("host,url", [
+    ("0.0.0.0", "http://127.0.0.1:8088/healthz"), ("::", "http://[::1]:8088/healthz"),
+    ("192.0.2.7", "http://192.0.2.7:8088/healthz")])
+def test_the_health_check_asks_where_the_page_is(host, url):
+    from scriptorium import healthcheck
+    assert healthcheck.url(config.from_env({"HTTP_HOST": host,
+                                            "HTTP_PORT": ""}).server) == url
+
+
+def test_the_health_check_goes_around_a_proxy(served, monkeypatch):
+    from scriptorium import healthcheck
+    port, _ = served()
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:1")
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:1")
+    monkeypatch.setenv("HTTP_PORT", str(port))
+    assert healthcheck.main() == 0

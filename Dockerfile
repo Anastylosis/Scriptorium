@@ -37,11 +37,12 @@ ENV SCRIPTORIUM_VERSION=${VERSION} \
 
 WORKDIR /app
 COPY scriptorium/ /app/scriptorium/
+COPY scripts/retime.py /app/scripts/retime.py
 
 VOLUME ["/models"]
 EXPOSE 8088
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-    CMD ["python", "-c", "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('HTTP_PORT','8088')+'/healthz',timeout=5)"]
+    CMD ["python", "-m", "scriptorium.healthcheck"]
 
 ENTRYPOINT ["python", "-m", "scriptorium"]
