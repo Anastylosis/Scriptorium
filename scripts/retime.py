@@ -58,7 +58,10 @@ def retime(content):
         start, end = seconds(m["start"]), seconds(m["end"])
         parts = [(start, end, text)]
         if asr._cols(text) > asr.MAX_CUE_CHARS and "<" not in text:
-            parts = asr._split_segment(start, end, text)
+            pieces = asr._split_segment(start, end, text)
+            # Never through a word: only at spaces, or in a script without them.
+            if asr.CJK.search(text) or " ".join(t for *_, t in pieces) == text:
+                parts = pieces
         out = []
         for a, b, t in parts:
             # One left whole for want of room gets the time it takes to read.

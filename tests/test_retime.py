@@ -43,6 +43,12 @@ def test_a_long_block_is_split_and_the_file_renumbered():
     assert cues[0][0] == 10.0 and cues[-2][2] == "Yes."
 
 
+def test_a_word_is_never_cut():
+    old = srt((10.0, 100.0, "dum-" * 40 + "dum"))
+    new, shortened, split = retime.retime(old)
+    assert (shortened, split) == (1, 0) and words(new) == words(old)
+
+
 def test_running_it_again_changes_nothing():
     once, *_ = retime.retime(srt((10.0, 100.0, LONG), (100.0, 160.0, "Yes.")))
     assert retime.retime(once) == (once, 0, 0)
