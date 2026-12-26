@@ -504,3 +504,14 @@ def test_a_glossary_term_with_a_colon_is_not_a_language(tmp_path):
     f.write_text("Dr: Who = Docteur Who\nfr: one = un\n")
     assert read_glossary(f) == [(None, "Dr: Who", "Docteur Who"),
                                 ("fr", "one", "un")]
+
+
+@pytest.mark.parametrize("reply,text", [
+    ("- Hola.\n- ¿Qué tal?", "- Hola.\n- ¿Qué tal?"),
+    ("Here is the translation:\n\n- Hola.\n- ¿Qué tal?", "- Hola.\n- ¿Qué tal?"),
+    ("Hola.\n\nNote: informal.", "Hola."),
+])
+def test_a_line_answered_in_two_keeps_both(reply, text):
+    client, _ = make(["nonsense", reply], TRANSLATE_MODE="lines")
+    assert client.translate([(0.0, 1.0, "- Hi. - How are you?")], "en", "es") == [
+        (0.0, 1.0, text)]

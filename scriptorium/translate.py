@@ -380,18 +380,28 @@ class Ollama:
                 reply = strip_think(self.chat(prompt))
             except Exception as e:
                 raise TranslateError(f"line at cue {at}: {e}") from e
-            lines = [ln.strip() for ln in reply.splitlines() if ln.strip()]
+            # Paragraphs: what follows a blank line is commentary, while the
+            # lines of one are a translation the model wrapped, such as two
+            # speakers.
+            paras = [[]]
+            for ln in reply.splitlines():
+                if ln.strip():
+                    paras[-1].append(ln.strip())
+                elif paras[-1]:
+                    paras.append([])
+            paras = [p for p in paras if p]
             # "Here is the translation:" is not the translation.
-            if len(lines) > 1 and lines[0].endswith((":", "：")):
-                lines = lines[1:]
-            return lines
+            if sum(map(len, paras)) > 1 and paras[0][0].endswith((":", "：")):
+                paras[0].pop(0)
+                paras = [p for p in paras if p]
+            return paras
 
         extra = hints.text([text]) if hints else ""
-        lines = ask(extra)
-        if extra and len(lines) != 1:
+        paras = ask(extra)
+        if extra and [len(p) for p in paras] != [1]:
             # Translated the context as well, and nothing says which line is
             # ours: ask for this one bare.
-            lines = ask("")
-        if not lines:
+            paras = ask("")
+        if not paras:
             raise TranslateError(f"line at cue {at}: empty reply")
-        return lines[0]
+        return "\n".join(paras[0])
