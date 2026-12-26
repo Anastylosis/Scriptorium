@@ -402,6 +402,7 @@ class FolderLibrary:
 
     def poll(self):
         scenes, seen, alive = [], set(), []
+        self._settling = set()
         for root in self.roots:
             if not root.is_dir():
                 continue
@@ -417,6 +418,12 @@ class FolderLibrary:
                 alive.append(root)
         self._forget_missing(seen, alive)
         self._seen_langs = {lang for s in scenes for lang in s["targets"]}
+        # A watching worker gets to these on a later poll; a single run does not.
+        if self._settling and self.cfg.run.run_once:
+            log.warning("skipped %d video(s) changed in the last %d seconds, as "
+                        "they may still be copying. Run again in a moment, or "
+                        "set WATCH_MIN_AGE=0",
+                        len(self._settling), self.cfg.watch.min_age)
         return scenes
 
     def _forget_missing(self, seen, alive):
@@ -537,6 +544,7 @@ class FolderLibrary:
         age = time.time() - st.st_mtime
         if 0 <= age < self.cfg.watch.min_age:
             log.debug("%s changed %ds ago, leaving it to settle", path, age)
+            self._settling.add(str(path))
             return None
         if self.ledger.handled(path, st.st_size, st.st_mtime, targets,
                                self.cfg.watch.retry_failed,

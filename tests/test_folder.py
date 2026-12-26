@@ -1229,6 +1229,16 @@ def _settled(path, text, age):
     os.utime(path, (time.time() - age, time.time() - age))
 
 
+@pytest.mark.parametrize("once,told", [("1", True), ("0", False)])
+def test_a_single_run_says_which_videos_were_too_new(tmp_path, caplog, once, told):
+    _settled(tmp_path / "new.mp4", "v", 5)
+    _settled(tmp_path / "old.mp4", "v", 3000)
+    lib = FolderLibrary(cfg_for(tmp_path, RUN_ONCE=once, WATCH_MIN_AGE="60"))
+    with caplog.at_level("WARNING"):
+        assert [Path(s["id"]).name for s in lib.poll()] == ["old.mp4"]
+    assert ("skipped 1 video(s)" in caplog.text) is told
+
+
 def _redone_from_the_new_video(tmp_path, w, path):
     w.models = Spoken("es", "dos")
     w.ollama.translate = _tr

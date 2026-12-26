@@ -94,7 +94,8 @@ does with Stash.
 
 A file whose mtime is less than `WATCH_MIN_AGE` seconds old (default 60) is
 left alone — half a copied-in mkv transcribes as half a film, and nothing
-would come back to finish it.
+would come back to finish it. With `RUN_ONCE=1` there is no later poll, so the
+log says how many were skipped; run it again after a minute.
 
 Only files with an extension in `WATCH_EXTENSIONS` are looked at: by default
 `mp4`, `mkv`, `m4v`, `mov`, `avi`, `webm`, `wmv`, `flv`, `ts`, `mpg`, `mpeg`.
