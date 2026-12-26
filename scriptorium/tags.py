@@ -100,9 +100,13 @@ def _all_subs_tags(client):
     return [t for t in tags if t["name"].lower().startswith(PREFIX)]
 
 
+def _reserved(cfg):
+    """Tag names that are never requests."""
+    return {n.lower() for n in (cfg.done, cfg.failed, *(cfg.ignore or []))}
+
+
 def discover(client, cfg, done_id, failed_id, previous=None):
-    reserved = {cfg.done.lower(), cfg.failed.lower()}
-    reserved.update(n.lower() for n in (cfg.ignore or []))
+    reserved = _reserved(cfg)
 
     requests, rejected = {}, {}
     for tag in _all_subs_tags(client):
@@ -125,8 +129,11 @@ def discover(client, cfg, done_id, failed_id, previous=None):
 
 def fixed(client, cfg, done_id, failed_id):
     """The pre-discovery behaviour: exactly the configured tag names."""
+    reserved = _reserved(cfg)
     requests = {}
     for name in cfg.request:
+        if name.lower() in reserved:
+            continue
         lang, reason = classify(name)
         if lang is None:
             log.warning("ignoring request tag %s: %s", name, reason or "not a subs: tag")

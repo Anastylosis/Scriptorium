@@ -287,3 +287,10 @@ def test_outcome_tags_are_resolved_again_every_poll():
     lib.refresh_plan()
     assert lib.done_id != old
     assert lib.plan.done_id == lib.done_id
+
+
+def test_the_ignore_list_counts_with_discovery_off():
+    cfg = config.from_env({"TAG_DISCOVERY": "false", "IGNORE_TAGS": "subs:es"})
+    client = FakeClient([])
+    assert tags.fixed(client, cfg.tags, "d", "f").names() == ["subs:auto", "subs:en"]
+    assert "subs:es" not in client.created
