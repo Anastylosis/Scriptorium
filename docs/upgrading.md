@@ -3,6 +3,13 @@
 Pull the new image and restart. Settings, tags, markers, the ledger and
 existing subtitles carry over between the versions below unless noted.
 
+## 0.13.2
+
+Nothing changes in how the container works. New in the repository is
+`scripts/retime.py`, for subtitles made before 0.9.1: it shortens lines that
+stay on screen too long and splits long blocks, without transcribing again.
+See [Fixing the timing](generated-subtitles.md#fixing-the-timing-without-transcribing-again).
+
 ## 0.13.1
 
 - **onnxruntime's telemetry is off.** The library that finds speech in the
