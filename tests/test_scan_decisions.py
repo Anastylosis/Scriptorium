@@ -43,7 +43,7 @@ def scene_with(*caps):
 def scene_at(sid, path, *caps):
     return {"id": sid,
             "files": [{"path": path, "duration": 60.0}],
-            "tags": [],
+            "tags": [{"id": "t", "name": "subs:en"}],
             "captions": [{"language_code": c, "caption_type": t} for c, t in caps]}
 
 

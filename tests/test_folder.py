@@ -1555,3 +1555,142 @@ def test_a_mount_dropping_during_a_redo_does_not_certify_the_old_subtitle(
     w.models = Spoken("en", "dos")
     _run_once(w)
     assert "dos" in (share / "clip.en.srt").read_text()
+
+
+# -- faults of the disk and the state files --------------------------------
+
+LONG_NAME = "字" * 83 + ".mkv"          # 253 bytes; with .en.srt it is too long
+
+
+def test_a_name_too_long_for_a_subtitle_fails_once(tmp_path, monkeypatch):
+    video(tmp_path / LONG_NAME)
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    _run_once(w)
+    assert next(iter(w.library.ledger.entries.values()))["result"] == "failed"
+    assert w.library.poll() == []
+
+
+def _dead(monkeypatch, *paths):
+    import errno
+    real = Path.is_dir
+
+    def is_dir(self, **kw):
+        if self in paths:
+            raise OSError(errno.ENOTCONN, "Transport endpoint is not connected")
+        return real(self, **kw)
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+
+
+@pytest.mark.parametrize("dead_at_start", [True, False])
+def test_a_dead_mount_does_not_stop_the_other_ones(
+        tmp_path, monkeypatch, dead_at_start):
+    video(tmp_path / "b" / "clip.mkv")
+    (tmp_path / "a").mkdir()
+    lib = FolderLibrary(cfg_for(
+        tmp_path, WATCH_DIRS=f"{tmp_path / 'a'},{tmp_path / 'b'}"))
+    if dead_at_start:
+        _dead(monkeypatch, tmp_path / "a")
+    lib.bootstrap()
+    _dead(monkeypatch, tmp_path / "a")
+    assert len(lib.poll()) == 1
+
+
+def test_a_ledger_out_of_reach_is_not_replaced(tmp_path, monkeypatch):
+    lib = library(tmp_path)
+    lib.ledger.record(video(tmp_path / "clip.mkv"), 1, 1, ["en"], True, [])
+    before = lib.ledger.path.read_bytes()
+    real = Path.read_text
+
+    def read_text(self, *a, **kw):
+        if self == lib.ledger.path:
+            raise PermissionError(13, "Permission denied")
+        return real(self, *a, **kw)
+    monkeypatch.setattr(Path, "read_text", read_text)
+    with pytest.raises(RuntimeError, match="cannot read the ledger"):
+        library(tmp_path)
+    assert lib.ledger.path.read_bytes() == before
+
+
+def test_a_corrupt_ledger_is_kept_aside(tmp_path):
+    (tmp_path / ".state").mkdir()
+    (tmp_path / ".state" / "ledger.json").write_text("{half")
+    library(tmp_path)
+    assert (tmp_path / ".state" / "ledger.json.bad").read_text() == "{half"
+
+
+def test_the_outer_marker_counts_whatever_the_order_of_nested_roots(tmp_path):
+    video(tmp_path / "films" / "clip.mkv")
+    video(tmp_path / "other.mkv")
+    (tmp_path / "subs.fr").write_text("")
+    lib = library(tmp_path, WATCH_DIRS=f"{tmp_path / 'films'},{tmp_path}")
+    # The first listed root is still done first.
+    assert [(s["title"], s["targets"]) for s in lib.poll()] == [
+        ("clip.mkv", ["fr"]), ("other.mkv", ["fr"])]
+
+
+def test_what_macos_leaves_beside_a_video_is_not_one(tmp_path):
+    video(tmp_path / "clip.mkv")
+    video(tmp_path / "._clip.mkv")
+    assert list(targets(library(tmp_path))) == ["clip.mkv"]
+
+
+# -- corrections made by hand ----------------------------------------------
+
+def test_a_corrected_subtitle_outlives_a_change_of_the_video(tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    _run_once(w)
+    srt = tmp_path / "clip.en.srt"
+    mine = srt.read_text().replace("hello", "hullo")
+    assert "[scriptorium]" in mine
+    srt.write_text(mine)
+    # Also after a restart, and after a second change.
+    for age in (100, 200):
+        os.utime(path, (time.time() + age,) * 2)
+        w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+        w.models = Second()
+        _run_once(w)
+        assert srt.read_text() == mine
+        assert w.library.poll() == []
+
+
+def test_a_corrected_subtitle_is_not_deleted_with_its_language(tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch)
+    _run_once(w)
+    srt = tmp_path / "clip.en.srt"
+    srt.write_text(srt.read_text().replace("hello", "hullo"))
+    _change(path)
+    w.models = Spoken("es", "hola")
+    _run_once(w)
+    assert "hullo" in srt.read_text() and (tmp_path / "clip.es.srt").exists()
+
+
+def test_a_subtitle_from_before_checksums_is_still_redone(tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    _run_once(folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en"))
+    (tmp_path / ".state" / "written.json").unlink(missing_ok=True)
+    _change(path)
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Second()
+    _run_once(w)
+    assert "second take" in (tmp_path / "clip.en.srt").read_text()
+
+
+def test_a_forgotten_video_takes_its_checksums_along(tmp_path, monkeypatch):
+    path = video(tmp_path / "clip.mkv")
+    video(tmp_path / "other.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    _run_once(w)
+    path.unlink()
+    w.library.poll()
+    assert [Path(p).name for p in w.library._written.known] == ["other.en.srt"]
+
+
+def test_a_silent_video_that_would_need_an_llm_is_done(tmp_path, monkeypatch):
+    video(tmp_path / "clip.mkv")
+    w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")
+    w.models = Spoken("nn", "")
+    w.models.transcribe = lambda *a, **kw: ([], None)
+    result = w.process_scene(w.library.poll()[0])
+    assert result.ok and result.targets[0].action == outcomes.NO_SPEECH

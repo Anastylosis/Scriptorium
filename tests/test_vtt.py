@@ -4,6 +4,7 @@ import pytest
 
 from scriptorium import config
 from scriptorium.subtitles import (
+    parse,
     MARKER,
     Path,
     Provenance,
@@ -124,3 +125,10 @@ def test_provenance_json_is_stable_and_sorted():
 
 def test_no_translation_model_is_null_not_empty_string():
     assert json.loads(PROV.as_json())["mt_model"] is None
+
+
+def test_times_without_hours_are_read():
+    # WebVTT may leave the hours out: only the second hour was read.
+    cues = parse("WEBVTT\n\n00:01.000 --> 00:02.500\none\n\n"
+                           "01:00:01.000 --> 01:00:02.000\ntwo\n")
+    assert cues == [(1.0, 2.5, "one"), (3601.0, 3602.0, "two")]

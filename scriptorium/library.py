@@ -33,6 +33,10 @@ A library answers:
     names_for(scene)   names the library knows this scene by: its performers
     fingerprints(scene)
                        {type: value} hashes the library holds for the file
+    writing(path), wrote_ours(path), edited(path)
+                       around each write of ours: forget what is known of the
+                       file, remember its content, and tell one somebody has
+                       changed since (folder mode only, as below)
     note_fetched(paths), fetched(path)
                        remember subtitles taken from MoanSubs, and tell one
                        that nobody has edited since (folder mode only: a tag
@@ -169,6 +173,15 @@ class TaggedLibrary:
         return {f.get("type"): f.get("value")
                 for f in scene["files"][0].get("fingerprints") or ()}
 
+    def writing(self, path):
+        pass
+
+    def wrote_ours(self, path):
+        pass
+
+    def edited(self, path):
+        return False
+
     def note_fetched(self, paths):
         pass
 
@@ -185,7 +198,12 @@ class TaggedLibrary:
         except Exception as e:
             log.debug("could not re-read scene %s: %s", scene["id"], e)
             return True
-        return bool(now) and any(t["id"] in self.plan.requests for t in now)
+        # Requests taken off since the poll are dropped from the scene too;
+        # ones added since are the next poll's.
+        ids = {t["id"] for t in now or ()}
+        scene["tags"] = [t for t in scene["tags"]
+                         if t["id"] in ids or t["id"] not in self.plan.requests]
+        return bool(self.targets_for(scene))
 
     def owned_elsewhere(self, scene, path):
         return False

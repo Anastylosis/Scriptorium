@@ -29,7 +29,7 @@ class Client:
 
 def scene_at(sid, path):
     return {"id": sid, "files": [{"path": path, "duration": 60.0}],
-            "tags": [], "captions": []}
+            "tags": [{"id": "t", "name": "subs:en"}], "captions": []}
 
 
 def stopped_on_second_scene(monkeypatch, scenes, in_hand=()):

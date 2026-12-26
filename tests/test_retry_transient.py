@@ -260,3 +260,39 @@ def test_a_translation_the_llm_refused_is_still_a_hard_failure(tmp_path):
     _, _, why = w._via_llm(video, {"captions": []}, "ja", "en",
                            {"ja": list(CUES)}, 60.0)
     assert why[0] == outcomes.ERROR
+
+
+def test_an_outcome_that_cannot_be_recorded_is_not_redone_every_poll():
+    class Refusing(Queue):
+        def set_scene_tags(self, scene_id, ids):
+            raise OSError("no")
+
+    client = Refusing([scene("1")])
+    w = worker(client)
+    clock = [0.0]
+    w._now = lambda: clock[0]
+    client.each_poll = polls(w, clock, 0, 10, RETRY_FIRST, RETRY_FIRST + 10,
+                             RETRY_FIRST * 3)
+    seen = []
+    w.process_scene = lambda s: seen.append(clock[0]) or written()
+    w.run()
+    assert seen == [0, RETRY_FIRST, RETRY_FIRST * 3]
+    held = w.store.snapshot()["held"][0]
+    assert held["why"] == "its outcome could not be recorded" and not held["budget"]
+
+
+def test_one_of_two_requests_can_be_taken_back_while_waiting():
+    client = Queue([scene("1"), scene("2")])
+    w = worker(client)
+    w.library.plan = tags.Plan(requests={
+        t: tags.RequestTag(t, f"subs:{t}", t) for t in ("en", "es", "fr")})
+    both = [{"id": "en"}, {"id": "es"}]
+    client.scenes["1"]["tags"] = client.scenes["2"]["tags"] = both
+    client.each_poll = [lambda: None, w.control.request_stop]
+    # A tag added meanwhile is the next poll's.
+    client.scene_tags = lambda sid: [{"id": "en"}, {"id": "fr"}]
+    asked = []
+    w.process_scene = lambda s: asked.append(w.library.targets_for(s)) or written()
+    w.run()
+    assert asked == [["en", "es"], ["en"]]
+    assert client.updates[1] == ("2", ["d", "fr"])

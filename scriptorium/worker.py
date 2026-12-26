@@ -175,6 +175,7 @@ class Worker:
         # Everything below process_scene is the same either way.
         self.library = library or open_library(cfg, client=client)
         self.history.library = getattr(self.library, "kind", "")
+        store.update(library=self.history.library)
         self.models = Models(cfg.model)
         self.ollama = Ollama(cfg.ollama, partial(store.health, "llm"))
         # Destinations already produced for the scene in hand; see write().
@@ -189,6 +190,8 @@ class Worker:
         self._hints = {}
         # scene id -> (retries so far, monotonic time it is next due)
         self._retries = {}
+        # scene id -> how often its outcome could not be recorded
+        self._unrecorded = {}
         # scene id -> (title, why it is waiting), for the status page
         self._waiting = {}
         # scene id -> the history entry a retry button asked for again
@@ -264,8 +267,11 @@ class Worker:
     def _is_stale_ours(self, dest):
         # A changed video makes its old subtitle wrong, not merely old; only
         # the ones that carry our marker are ours to replace.
-        return dest in self._stale and (subtitles.looks_generated(dest)
-                                        or self.library.fetched(dest))
+        # One corrected by hand since is its editor's.
+        return (dest in self._stale
+                and ((subtitles.looks_generated(dest)
+                      and not self.library.edited(dest))
+                     or self.library.fetched(dest)))
 
     def _may_write(self, dest):
         if self._is_stale_ours(dest):
@@ -322,7 +328,7 @@ class Worker:
         self.store.update(status="working", scene=label, scene_id=scene["id"],
                           stage="detecting language", targets=wanted,
                           duration=duration, position=0.0,
-                          started_scene=time.time(),
+                          started_scene=time.time(), next_poll=None,
                           source_lang=None, lang_confidence=None)
 
         src, prob = self.models.detect_language(local, duration)
@@ -695,6 +701,7 @@ class Worker:
             fresh = dest not in self._stale and not _visible(dest)
             if fresh:
                 self.library.wrote(scene, [dest])
+            self.library.writing(dest)
             try:
                 subtitles.write_text(
                     subtitles.render(annotated, fmt=fmt, note=note), dest)
@@ -706,6 +713,8 @@ class Worker:
             self._written.add(dest)
             if not fresh:
                 self.library.wrote(scene, [dest])
+            if ours:
+                self.library.wrote_ours(dest)
             wrote.append(fmt)
             log.info("  wrote %s (%d cues)", dest.name, len(cues))
             self.store.add_completed(f"{dest.name} — {len(cues)} cues")
@@ -747,7 +756,7 @@ class Worker:
                                                    **self._hints)
         return cache[src]
 
-    def _source_cues(self, local, src, cache):
+    def _source_cues(self, local, scene, src, cache):
         """Cues to translate from.
 
         An existing transcript in the source language is read rather than
@@ -758,11 +767,15 @@ class Worker:
         """
         if src in cache:
             return cache[src]
+        # Apart from the cues heard here: written out as `src`, these would
+        # carry our marker over somebody else's text.
+        reused = ("reused", src)
+        if reused in cache:
+            return cache[reused]
         # regenerate=always is a request to redo the work, not to recycle it;
         # if-ours says the same of files carrying our marker.
         if self.cfg.run.reuse_transcript and self.cfg.run.regenerate != "always":
-            for fmt in self.cfg.output.formats:
-                path = subtitles.dest_for(local, src, fmt)
+            for path in self._transcripts(local, scene, src):
                 # if-ours asks for our own output to be redone; translating
                 # from it would republish the old transcript with a new date.
                 if (self.cfg.run.regenerate == "if-ours"
@@ -776,22 +789,36 @@ class Worker:
                 if existing:
                     log.info("  translating from %s (%d cues), no new transcription",
                              path.name, len(existing))
-                    cache[src] = existing
+                    cache[reused] = existing
                     return existing
         return self._transcribed(local, src, cache)
+
+    def _transcripts(self, local, scene, src):
+        """Where a transcript in `src` may be: under the name we would write,
+        or another spelling the library lists, in either format."""
+        out = []
+        for fmt in dict.fromkeys((*self.cfg.output.formats, "srt", "vtt")):
+            out.append(subtitles.dest_for(local, src, fmt))
+            listed = captions.existing_file(local, scene, src, ext=fmt)
+            if listed is not None:
+                out.append(listed)
+        return [p for p in dict.fromkeys(out) if _visible(p)]
 
     def _via_llm(self, local, scene, src, lang, cache, duration):
         """(cues or None, salvage needs registering, (action, detail))."""
         cfg = self.cfg
-        cues = self._source_cues(local, src, cache)
+        cues = self._source_cues(local, scene, src, cache)
+        if not cues:
+            # Nothing was said, so nothing is missing.
+            return [], False, ("", "")
         # Keep the transcript we just paid for even if the LLM step fails,
         # otherwise minutes of CPU work go in the bin.
         salvage_new = False
-        if (cues and not cfg.run.dry_run
-                and not any(
-                    (kept := captions.existing_file(local, scene, src, ext=f))
-                    and not self._is_stale_ours(kept)
-                    for f in cfg.output.formats)):
+        # Nobody asked for this file, so a transcript of any kind already
+        # there stays, whatever REGENERATE says.
+        if (not cfg.run.dry_run
+                and all(self._is_stale_ours(p) or p in self._written
+                        for p in self._transcripts(local, scene, src))):
             wrote = self.write(cues, local, scene, src, src, duration)
             salvage_new = any(not captions.registered(scene, src, ext=f)
                               for f in wrote)
@@ -833,6 +860,8 @@ class Worker:
         # A request withdrawn while it waited must not keep its count.
         for sid in [k for k in self._retries if k not in ids]:
             del self._retries[sid]
+        for sid in [k for k in self._unrecorded if k not in ids]:
+            del self._unrecorded[sid]
         # Absent is not finished (a file settling, a tag briefly gone): what
         # it wrote stays its own until another writer changes the file.
         for sid in [k for k in self._rewritten if k not in ids]:
@@ -866,6 +895,16 @@ class Worker:
                      what, tries + 1, budget, delay // 60)
         return True
 
+    def _retry_unrecorded(self, scene):
+        """Hold a scene whose outcome could not be recorded. It would be done
+        again on every poll otherwise, under REGENERATE=always in full."""
+        sid = scene["id"]
+        tries = self._unrecorded.get(sid, 0)
+        self._unrecorded[sid] = tries + 1
+        self._retries[sid] = (0, self._now() + min(RETRY_FIRST * 2 ** min(tries, 10),
+                                                   RETRY_MAX))
+        self._waiting[sid] = (self._title(scene), "its outcome could not be recorded")
+
     @staticmethod
     def _title(scene):
         files = scene.get("files") or []
@@ -878,7 +917,10 @@ class Worker:
         due_in = time.time() - self._now()
         held = [{"id": sid, "title": self._waiting.get(sid, (sid, ""))[0],
                  "why": self._waiting.get(sid, (sid, ""))[1],
-                 "tries": tries, "budget": self.cfg.run.retry_transient,
+                 "tries": tries,
+                 # Those are tried for as long as it takes.
+                 "budget": (0 if sid in self._unrecorded
+                            else self.cfg.run.retry_transient),
                  "due": due + due_in}
                 for sid, (tries, due) in self._retries.items()]
         held.sort(key=lambda h: h["due"])
@@ -1091,8 +1133,11 @@ class Worker:
                     self._rewritten.pop(scene["id"], None)
                     try:
                         self.library.finish(scene, result)
+                        self._unrecorded.pop(scene["id"], None)
                     except Exception as e:
                         log.error("  could not record the outcome: %s", e)
+                        self._hold(scene)
+                        self._retry_unrecorded(scene)
                 # Nothing more is coming for this directory, so it will not
                 # get a better moment than now. The interval covers the one
                 # that takes longer to finish than a caption can wait.
@@ -1126,6 +1171,8 @@ class Worker:
                 return 0
             self.store.update(status="idle", scene=None, scene_id=None, stage=None,
                               target=None, targets=[], position=0.0, duration=0.0,
+                              source_lang=None, lang_confidence=None,
+                              started_scene=None,
                               next_poll=time.time() + poll)
             self.control.sleep(poll)
         return 0

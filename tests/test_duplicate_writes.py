@@ -120,3 +120,37 @@ def test_a_language_asked_for_twice_is_only_named_once(tmp_path):
     # subs:ja and subs:auto on Japanese audio are the same request.
     w, _, _ = run(tmp_path, ["t-ja", "t-auto"])
     assert w.store.snapshot()["targets"] == ["ja"]
+
+
+# -- what somebody else made -----------------------------------------------
+
+THEIRS = "1\n00:00:01,000 --> 00:00:03,000\nmine\n\n"
+
+
+def test_always_spares_a_hand_made_file_nobody_asked_to_replace(tmp_path):
+    # The library has not listed it yet, so only the disk knows.
+    (tmp_path / "clip.ja.srt").write_text(THEIRS)
+    _, result, _ = run(tmp_path, ["t-en"], {"REGENERATE": "always"})
+    assert result.ok and (tmp_path / "clip.en.srt").exists()
+    assert (tmp_path / "clip.ja.srt").read_text() == THEIRS
+
+
+def test_always_still_replaces_the_language_asked_for(tmp_path):
+    (tmp_path / "clip.ja.srt").write_text(THEIRS)
+    run(tmp_path, ["t-en", "t-ja"], {"REGENERATE": "always"})
+    assert "ネコ" in (tmp_path / "clip.ja.srt").read_text()
+
+
+def test_a_transcript_in_the_other_format_is_a_source_too(tmp_path):
+    (tmp_path / "clip.ja.srt").write_text(THEIRS)
+    w, _, _ = run(tmp_path, ["t-en"], {"OUTPUT_FORMATS": "vtt"})
+    assert w.models.transcribes == 0
+    # Nor is it published again under our marker.
+    assert not (tmp_path / "clip.ja.vtt").exists()
+
+
+def test_a_hand_made_transcript_never_gets_our_marker(tmp_path):
+    (tmp_path / "clip.ja.srt").write_text(THEIRS)
+    run(tmp_path, ["t-en", "t-ja"], {"OUTPUT_FORMATS": "srt,vtt"})
+    assert (tmp_path / "clip.ja.srt").read_text() == THEIRS
+    assert "mine" not in (tmp_path / "clip.ja.vtt").read_text()

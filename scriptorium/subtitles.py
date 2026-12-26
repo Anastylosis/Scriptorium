@@ -9,6 +9,7 @@ its own output and leave hand-made subtitles alone.
 """
 
 import contextlib
+import errno
 import hashlib
 import json
 import logging
@@ -98,6 +99,13 @@ def write_text(text, dest) -> None:
     try:
         with open(tmp, "w", encoding="utf-8", newline="") as f:
             f.write(text)
+            f.flush()
+            # Or a power cut can leave an empty file under the final name.
+            try:
+                os.fsync(f.fileno())
+            except OSError as e:
+                if e.errno not in (errno.EINVAL, errno.ENOSYS, errno.ENOTSUP):
+                    raise
         os.replace(tmp, dest)
     except BaseException:
         # Stopped or failed mid-write: nothing is left beside the media. A
@@ -113,14 +121,15 @@ def write_srt(cues, dest) -> None:
 
 
 _CUE_TIMES = re.compile(
-    r"(\d{1,3}):([0-5]\d):([0-5]\d)[.,](\d{1,3})\s*-->\s*"
-    r"(\d{1,3}):([0-5]\d):([0-5]\d)[.,](\d{1,3})")
+    # WebVTT may leave the hours out.
+    r"(?:(\d{1,3}):)?([0-5]\d):([0-5]\d)[.,](\d{1,3})\s*-->\s*"
+    r"(?:(\d{1,3}):)?([0-5]\d):([0-5]\d)[.,](\d{1,3})")
 
 
 def _seconds(h, m, s, frac):
     # A two-digit fraction is centiseconds, a one-digit is tenths.
     scale = {1: 100, 2: 10, 3: 1}.get(len(frac), 1)
-    return int(h) * 3600 + int(m) * 60 + int(s) + int(frac) * scale / 1000.0
+    return int(h or 0) * 3600 + int(m) * 60 + int(s) + int(frac) * scale / 1000.0
 
 
 def parse(text: str):

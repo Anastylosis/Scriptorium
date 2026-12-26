@@ -48,6 +48,9 @@ LEDGER_NAME = "ledger.json"
 # without this a replaced video would keep the old one's subtitle. Apart from
 # the ledger, so an older version still reads that.
 FETCHED_NAME = "fetched.json"
+# The same of those we wrote: one that no longer matches was corrected by hand
+# and is not redone when the video changes.
+WRITTEN_NAME = "written.json"
 
 
 def _lang(text):
@@ -144,6 +147,23 @@ def _exists(path):
         return False
 
 
+def _is_dir(path):
+    """A dead mount or an unreadable directory raises; it reads as missing,
+    so the other directories carry on."""
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def _keep_bad(path):
+    """Move a corrupt state file aside; the next save would replace it."""
+    try:
+        os.replace(path, path.with_name(path.name + ".bad"))
+    except OSError as e:
+        log.warning("could not keep a copy of %s: %s", path, e)
+
+
 class Ledger:
     """What has already been done, keyed on the file as it was when we did it.
 
@@ -175,10 +195,18 @@ class Ledger:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return self
-        except (OSError, ValueError) as e:
+        except OSError as e:
+            # It may be fine and only out of reach; starting without it would
+            # replace it on the first save.
+            raise RuntimeError(
+                f"cannot read the ledger {self.path} ({e}). Check that "
+                f"PUID/PGID can read it.") from None
+        except ValueError as e:
             # Losing the ledger costs re-detection, not subtitles; refusing to
             # start over a corrupt bookkeeping file would cost more.
-            log.warning("ignoring unreadable ledger %s: %s", self.path, e)
+            log.warning("ignoring corrupt ledger, kept as %s.bad: %s",
+                        self.path, e)
+            _keep_bad(self.path)
             return self
         if not isinstance(data, dict):
             log.warning("ignoring ledger %s: not a JSON object", self.path)
@@ -234,7 +262,7 @@ class Ledger:
             return False
         if retry_failed and e.get("result") != "ok" and e.get("run") != self.run:
             return False
-        return all(Path(p).exists() for p in e.get("wrote") or [])
+        return all(_exists(p) for p in e.get("wrote") or [])
 
     def reopen(self, path):
         """Offer a finished video again. The entry stays: it is what knows
@@ -324,6 +352,46 @@ def _digest(path):
         return None
 
 
+class Digests:
+    """{subtitle: sha256 of its content}, to tell whether one was changed."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.known = {}
+
+    def load(self):
+        try:
+            known = json.loads(self.path.read_text(encoding="utf-8"))
+            self.known = known if isinstance(known, dict) else {}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as e:
+            log.warning("ignoring unreadable %s: %s", self.path, e)
+
+    def _save(self):
+        try:
+            subtitles.write_text(
+                json.dumps(self.known, sort_keys=True, indent=1), self.path)
+        except Exception as e:
+            log.warning("could not update %s: %s", self.path, e)
+
+    def note(self, paths):
+        self.known.update((str(p), _digest(p)) for p in paths)
+        self._save()
+
+    def forget(self, paths):
+        gone = [str(p) for p in paths if str(p) in self.known]
+        for p in gone:
+            del self.known[p]
+        if gone:
+            self._save()
+
+    def unchanged(self, path):
+        """True or False, or None for a file not known here."""
+        known = self.known.get(str(path))
+        return None if known is None else known == _digest(path)
+
+
 class FolderLibrary:
     """Videos under a watched mount, with `subs.<lang>` files for requests."""
 
@@ -339,8 +407,8 @@ class FolderLibrary:
         self.extensions = {"." + e.lstrip(".").lower()
                            for e in cfg.watch.extensions}
         self.ledger = ledger or Ledger(Path(cfg.watch.state_dir) / LEDGER_NAME)
-        self._fetched_path = Path(cfg.watch.state_dir) / FETCHED_NAME
-        self._fetched = {}
+        self._fetched = Digests(Path(cfg.watch.state_dir) / FETCHED_NAME)
+        self._written = Digests(Path(cfg.watch.state_dir) / WRITTEN_NAME)
         self._warned = set()
         self._seen_langs = set()
 
@@ -359,13 +427,13 @@ class FolderLibrary:
     # -- setup ------------------------------------------------------------
 
     def bootstrap(self):
-        missing = [r for r in self.roots if not r.is_dir()]
+        missing = [r for r in self.roots if not _is_dir(r)]
         if len(missing) == len(self.roots):
             raise RuntimeError(
-                f"none of the watched directories exist: "
+                f"none of the watched directories can be read: "
                 f"{', '.join(str(m) for m in missing)}. Check the mount.")
         for m in missing:
-            log.warning("watched directory %s does not exist, skipping", m)
+            log.warning("watched directory %s is missing or unreadable, skipping", m)
         state = Path(self.cfg.watch.state_dir)
         try:
             state.mkdir(parents=True, exist_ok=True)
@@ -377,13 +445,8 @@ class FolderLibrary:
                 f"STATE_DIR {state} is not writable ({e}). Without it every "
                 f"poll would listen to every file again.") from None
         self.ledger.load()
-        try:
-            known = json.loads(self._fetched_path.read_text(encoding="utf-8"))
-            self._fetched = known if isinstance(known, dict) else {}
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError) as e:
-            log.warning("ignoring unreadable %s: %s", self._fetched_path, e)
+        self._fetched.load()
+        self._written.load()
         # The label is logged at startup; say only what it leaves out.
         log.info("default request: %s (for anything with no subs.<lang> "
                  "marker near it)", ", ".join(self.cfg.watch.langs))
@@ -403,19 +466,27 @@ class FolderLibrary:
     def poll(self):
         scenes, seen, alive = [], set(), []
         self._settling = set()
-        for root in self.roots:
-            if not root.is_dir():
+        jobs = {root: [] for root in self.roots}
+        # Nested roots — /media and /media/films — offer the same video twice,
+        # and the ledger only learns about it once the first copy has been
+        # transcribed. The outer one is walked first, whatever order they are
+        # listed in, because it knows the markers above the inner one.
+        for root in sorted(jobs, key=lambda r: len(r.parts)):
+            if not _is_dir(root):
                 continue
             found, here = self._walk(root)
-            # Nested roots — /media and /media/films — offer the same video
-            # twice, and the ledger only learns about it once the first copy
-            # has been transcribed.
             for scene in found:
-                if scene["id"] not in seen:
-                    scenes.append(scene)
+                if scene["id"] in seen:
+                    continue
+                # Queued under the first listed root that holds it.
+                home = next(r for r in self.roots
+                            if Path(scene["id"]).is_relative_to(r))
+                jobs[home].append(scene)
             seen |= here
             if here:
                 alive.append(root)
+        for found in jobs.values():
+            scenes += found
         self._forget_missing(seen, alive)
         self._seen_langs = {lang for s in scenes for lang in s["targets"]}
         # A watching worker gets to these on a later poll; a single run does not.
@@ -444,6 +515,8 @@ class FolderLibrary:
         unfinished = [p for p in self.ledger.pending if missing(p)]
         if not gone and not unfinished:
             return
+        self._written.forget(w for p in gone
+                             for w in self.ledger.entries[p].get("wrote") or [])
         for p in gone:
             del self.ledger.entries[p]
         for p in unfinished:
@@ -473,6 +546,9 @@ class FolderLibrary:
                               or names.get(os.path.dirname(dirpath), []))
 
             for name in sorted(filenames):
+                # What macOS leaves beside a file on a network share.
+                if name.startswith("._"):
+                    continue
                 path = Path(dirpath) / name
                 if path.suffix.lower() not in self.extensions:
                     continue
@@ -589,17 +665,20 @@ class FolderLibrary:
         return {}
 
     def note_fetched(self, paths):
-        self._fetched.update((str(p), _digest(p)) for p in paths)
-        try:
-            subtitles.write_text(
-                json.dumps(self._fetched, sort_keys=True, indent=1),
-                self._fetched_path)
-        except Exception as e:
-            log.warning("could not update %s: %s", self._fetched_path, e)
+        self._fetched.note(paths)
 
     def fetched(self, path):
-        known = self._fetched.get(str(path))
-        return known is not None and known == _digest(path)
+        return self._fetched.unchanged(path) is True
+
+    def writing(self, path):
+        # A stop between the write and its record must not read as an edit.
+        self._written.forget([path])
+
+    def wrote_ours(self, path):
+        self._written.note([path])
+
+    def edited(self, path):
+        return self._written.unchanged(path) is False
 
     def still_wanted(self, scene):
         return True
@@ -665,15 +744,16 @@ class FolderLibrary:
         # that changed while we were transcribing it has not been done.
         # The pending record too: a result that failed before the work began
         # carries none of what earlier attempts wrote.
-        wrote = [str(p) for p in result.wrote if Path(p).exists()]
+        wrote = [str(p) for p in result.wrote if _exists(p)]
         wrote += [str(p) for p in self.held(scene) if str(p) not in wrote]
         wrote += [p for p in self._ours_on_disk(path, scene, result)
                   if p not in wrote]
         # Old subtitles the redo did not get to replace stay on the entry, or
         # a later retry would find them "existing" and call the file done.
         stale = [str(p) for p in scene.get("stale") or ()
-                 if Path(p).exists() and str(p) not in wrote
-                 and (subtitles.looks_generated(p) or self.fetched(p))
+                 if _exists(p) and str(p) not in wrote
+                 and ((subtitles.looks_generated(p) and not self.edited(p))
+                      or self.fetched(p))
                  and not self.owned_elsewhere(scene, p)]
         # The same video asked for more: what the earlier run wrote is still
         # ours to track, or deleting it would no longer re-open the file.
@@ -681,7 +761,7 @@ class FolderLibrary:
         if (before.get("size") == scene["size"]
                 and int(before.get("mtime", -1)) == int(scene["mtime"])):
             wrote += [p for p in before.get("wrote") or []
-                      if p not in wrote and p not in stale and Path(p).exists()]
+                      if p not in wrote and p not in stale and _exists(p)]
         self.ledger.record(path, scene["size"], scene["mtime"],
                            self.targets_for(scene), result.ok,
                            wrote + stale, stale, self.cfg.output.formats)
@@ -704,7 +784,7 @@ class FolderLibrary:
         for lang in sorted(wanted):
             for fmt in self.cfg.output.formats:
                 dest = subtitles.dest_for(path, lang, fmt)
-                if (dest.exists() and str(dest) not in claimed
+                if (_exists(dest) and str(dest) not in claimed
                         and not self.owned_elsewhere(scene, dest)
                         and subtitles.looks_generated(dest)):
                     found.append(str(dest))
