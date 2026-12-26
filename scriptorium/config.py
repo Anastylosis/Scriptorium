@@ -17,6 +17,9 @@ class ConfigError(ValueError):
     pass
 
 
+MAX_POLL_SECONDS = 365 * 24 * 3600
+
+
 def _get(env, name, default):
     v = env.get(name)
     return default if v is None or v.strip() == "" else v.strip()
@@ -48,6 +51,14 @@ def _bool(env, name, default):
         return False
     raise ConfigError(
         f"{name} must be true/1/yes/on/y or false/0/no/off/n, got {raw!r}")
+
+
+def _url(env, name, default=""):
+    raw = _get(env, name, default).rstrip("/")
+    # Such an address never worked, and errors would print the password.
+    if "@" in raw:
+        raise ConfigError(f"{name} must not contain a user name or password")
+    return raw
 
 
 def _discovery(env):
@@ -82,7 +93,38 @@ def _poll_seconds(env):
     n = _int(env, "POLL_SECONDS", 120)
     if n < 1:
         raise ConfigError(f"POLL_SECONDS must be at least 1, got {n}")
+    # Longer waits overflow the timer.
+    if n > MAX_POLL_SECONDS:
+        raise ConfigError(
+            f"POLL_SECONDS must be at most {MAX_POLL_SECONDS} (a year), got {n}")
     return n
+
+
+def _at_least(env, name, default, floor):
+    n = _int(env, name, default)
+    if n < floor:
+        raise ConfigError(f"{name} must be at least {floor}, got {n}")
+    return n
+
+
+def _translate_model(env):
+    name = _get(env, "TRANSLATE_MODEL", "")
+    # Turbo answers a translate request with the spoken language, no error.
+    if "turbo" in name.lower():
+        raise ConfigError(
+            f"TRANSLATE_MODEL={name} cannot translate: turbo models only "
+            f"transcribe. Use large-v3, or leave it unset")
+    return name
+
+
+def _extensions(env):
+    out = [e.removeprefix("*").lstrip(".")
+           for e in _list(env, "WATCH_EXTENSIONS", WatchCfg().extensions)]
+    for ext in out:
+        if not ext or any(c in ext for c in "*?/"):
+            raise ConfigError(
+                f"WATCH_EXTENSIONS must be plain extensions such as mkv, got {ext!r}")
+    return out
 
 
 def _retry_transient(env):
@@ -430,19 +472,19 @@ def _watch_langs(env):
 def _build(env) -> Config:
     return Config(
         stash=StashCfg(
-            url=_get(env, "STASH_URL", "http://stash:9999").rstrip("/"),
+            url=_url(env, "STASH_URL", "http://stash:9999"),
             api_key=_get(env, "STASH_API_KEY", ""),
             path_from=_get(env, "PATH_FROM", "/data"),
             path_to=_get(env, "PATH_TO", "/data"),
         ),
         cove=CoveCfg(
-            url=_get(env, "COVE_URL", "").rstrip("/"),
+            url=_url(env, "COVE_URL"),
             token=_get(env, "COVE_API_TOKEN", ""),
         ),
         watch=WatchCfg(
             dirs=_list(env, "WATCH_DIRS", []),
             langs=_watch_langs(env),
-            extensions=_list(env, "WATCH_EXTENSIONS", WatchCfg().extensions),
+            extensions=_extensions(env),
             state_dir=_get(env, "STATE_DIR", "/state"),
             min_age=_int(env, "WATCH_MIN_AGE", 60),
             retry_failed=_bool(env, "WATCH_RETRY_FAILED", False),
@@ -452,9 +494,9 @@ def _build(env) -> Config:
             directory=_get(env, "MODEL_DIR", "/models"),
             device=_get(env, "DEVICE", "cpu"),
             compute_type=_get(env, "COMPUTE_TYPE", "int8"),
-            threads=_int(env, "THREADS", 6),
-            beam_size=_int(env, "BEAM_SIZE", 5),
-            translate_model=_get(env, "TRANSLATE_MODEL", ""),
+            threads=_at_least(env, "THREADS", 6, 0),
+            beam_size=_at_least(env, "BEAM_SIZE", 5, 1),
+            translate_model=_translate_model(env),
             audio_stream=_audio_stream(env),
             word_timestamps=_bool(env, "WORD_TIMESTAMPS", False),
             hotwords=_list(env, "HOTWORDS", []),
@@ -471,7 +513,7 @@ def _build(env) -> Config:
             failed=_get(env, "FAILED_TAG", "subs:failed"),
         ),
         ollama=OllamaCfg(
-            url=_get(env, "LLM_URL", _get(env, "OLLAMA_URL", "")).rstrip("/"),
+            url=_url(env, "LLM_URL") or _url(env, "OLLAMA_URL"),
             model=_get(env, "LLM_MODEL",
                        _get(env, "OLLAMA_MODEL", "translategemma:4b")),
             batch=_batch(env),
@@ -484,7 +526,7 @@ def _build(env) -> Config:
         ),
         moansubs=MoanSubsCfg(
             mode=_moansubs(env),
-            url=_get(env, "MOANSUBS_URL", MoanSubsCfg().url).rstrip("/"),
+            url=_url(env, "MOANSUBS_URL", MoanSubsCfg().url),
         ),
         annotate=AnnotateCfg(
             mode=_get(env, "ANNOTATE", "end").lower(),

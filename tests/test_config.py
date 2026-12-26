@@ -203,3 +203,20 @@ def test_audio_stream_accepts_index_or_language(raw, want):
 def test_audio_stream_rejects_anything_else(raw):
     with pytest.raises(config.ConfigError, match="AUDIO_STREAM"):
         config.from_env({"AUDIO_STREAM": raw})
+
+
+@pytest.mark.parametrize("env", [
+    {"TRANSLATE_MODEL": "large-v3-turbo"}, {"BEAM_SIZE": "0"}, {"THREADS": "-3"},
+    {"POLL_SECONDS": "99999999999"}, {"WATCH_EXTENSIONS": "m*4"},
+    {"LLM_URL": "http://bob:s3cret@ollama"}, {"OLLAMA_URL": "http://bob:s3/ret@ollama:1"},
+    {"STASH_URL": "http://bob:s3cret@stash:9999"}, {"COVE_URL": "bob:s3cret@cove"},
+    {"MOANSUBS_URL": "http://bob:s3cret@m.test"}])
+def test_a_value_that_never_worked_is_refused(env):
+    with pytest.raises(config.ConfigError) as e:
+        config.from_env(env)
+    assert "s3" not in str(e.value) and next(iter(env)) in str(e.value)
+
+
+def test_extensions_may_be_written_as_patterns():
+    assert config.from_env({"WATCH_EXTENSIONS": "*.mkv,.mp4,ts"}).watch.extensions == [
+        "mkv", "mp4", "ts"]
