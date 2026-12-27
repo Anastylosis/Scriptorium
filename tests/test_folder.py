@@ -1562,6 +1562,7 @@ def test_a_mount_dropping_during_a_redo_does_not_certify_the_old_subtitle(
 LONG_NAME = "字" * 83 + ".mkv"          # 253 bytes; with .en.srt it is too long
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows counts characters, so the name fits")
 def test_a_name_too_long_for_a_subtitle_fails_once(tmp_path, monkeypatch):
     video(tmp_path / LONG_NAME)
     w = folder_worker(tmp_path, monkeypatch, WATCH_LANGS="en")

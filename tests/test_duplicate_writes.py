@@ -129,20 +129,20 @@ THEIRS = "1\n00:00:01,000 --> 00:00:03,000\nmine\n\n"
 
 def test_always_spares_a_hand_made_file_nobody_asked_to_replace(tmp_path):
     # The library has not listed it yet, so only the disk knows.
-    (tmp_path / "clip.ja.srt").write_text(THEIRS)
+    (tmp_path / "clip.ja.srt").write_text(THEIRS, encoding="utf-8")
     _, result, _ = run(tmp_path, ["t-en"], {"REGENERATE": "always"})
     assert result.ok and (tmp_path / "clip.en.srt").exists()
-    assert (tmp_path / "clip.ja.srt").read_text() == THEIRS
+    assert (tmp_path / "clip.ja.srt").read_text(encoding="utf-8") == THEIRS
 
 
 def test_always_still_replaces_the_language_asked_for(tmp_path):
-    (tmp_path / "clip.ja.srt").write_text(THEIRS)
+    (tmp_path / "clip.ja.srt").write_text(THEIRS, encoding="utf-8")
     run(tmp_path, ["t-en", "t-ja"], {"REGENERATE": "always"})
-    assert "ネコ" in (tmp_path / "clip.ja.srt").read_text()
+    assert "ネコ" in (tmp_path / "clip.ja.srt").read_text(encoding="utf-8")
 
 
 def test_a_transcript_in_the_other_format_is_a_source_too(tmp_path):
-    (tmp_path / "clip.ja.srt").write_text(THEIRS)
+    (tmp_path / "clip.ja.srt").write_text(THEIRS, encoding="utf-8")
     w, _, _ = run(tmp_path, ["t-en"], {"OUTPUT_FORMATS": "vtt"})
     assert w.models.transcribes == 0
     # Nor is it published again under our marker.
@@ -150,7 +150,7 @@ def test_a_transcript_in_the_other_format_is_a_source_too(tmp_path):
 
 
 def test_a_hand_made_transcript_never_gets_our_marker(tmp_path):
-    (tmp_path / "clip.ja.srt").write_text(THEIRS)
+    (tmp_path / "clip.ja.srt").write_text(THEIRS, encoding="utf-8")
     run(tmp_path, ["t-en", "t-ja"], {"OUTPUT_FORMATS": "srt,vtt"})
-    assert (tmp_path / "clip.ja.srt").read_text() == THEIRS
-    assert "mine" not in (tmp_path / "clip.ja.vtt").read_text()
+    assert (tmp_path / "clip.ja.srt").read_text(encoding="utf-8") == THEIRS
+    assert "mine" not in (tmp_path / "clip.ja.vtt").read_text(encoding="utf-8")

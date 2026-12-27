@@ -42,8 +42,8 @@ def test_fixtures_match_current_renderer(tmp_path, monkeypatch):
     )
 
     for name in committed:
-        want = (FIXTURES / name).read_text()
-        got = (tmp_path / name).read_text()
+        want = (FIXTURES / name).read_text(encoding="utf-8")
+        got = (tmp_path / name).read_text(encoding="utf-8")
         assert got == want, (
             f"{name} no longer matches what the renderer emits.\n"
             "This is a wire-format change: regenerate with "
@@ -61,7 +61,7 @@ def test_generator_is_deterministic(tmp_path, monkeypatch):
         gen.main()
 
     for f in sorted(first.glob("*.vtt")):
-        assert f.read_text() == (second / f.name).read_text(), f"{f.name} is not deterministic"
+        assert f.read_text(encoding="utf-8") == (second / f.name).read_text(encoding="utf-8"), f"{f.name} is not deterministic"
 
 
 @pytest.mark.parametrize("name", ["transcript.vtt", "translation.vtt", "legacy-marker.vtt"])

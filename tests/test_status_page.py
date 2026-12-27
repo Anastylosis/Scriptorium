@@ -383,10 +383,9 @@ def test_a_post_must_come_from_this_page(server, headers, code):
 
 def test_a_filename_that_is_not_utf8_does_not_take_the_page_down():
     import logging
-    import os
 
     from scriptorium import logsetup
-    name = os.fsdecode(b"caf\xe9.mkv")
+    name = b"caf\xe9.mkv".decode("utf-8", "surrogateescape")
     ring = logsetup.RingHandler()
     ring.setFormatter(logsetup.Formatter("%(message)s"))
     ring.emit(logging.LogRecord("x", 20, "", 0, name, None, None))

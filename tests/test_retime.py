@@ -1,5 +1,6 @@
 """scripts/retime.py: old files get today's timing, and nothing else changes."""
 import importlib.util
+import sys
 from itertools import pairwise
 from pathlib import Path
 
@@ -158,6 +159,7 @@ def test_cues_without_a_blank_line_between_them_stay_apart():
     assert retime.retime(old)[0] == old.replace("00:04:10,000\nHere", "00:00:11,733\nHere")
 
 
+@pytest.mark.skipif(sys.platform in ("win32", "darwin"), reason="file names are text there")
 def test_the_list_takes_any_file_name(tmp_path):
     import os
     f, _ = _library(tmp_path / "lib")

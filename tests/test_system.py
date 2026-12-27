@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scriptorium import cli, config, settings, system
+from scriptorium import cli, config, privileges, settings, system
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -178,3 +178,9 @@ def test_requirements_beyond_the_image_are_windows_only():
     for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines():
         if ";" in line:
             assert line.endswith('; sys_platform == "win32"')
+
+
+def test_puid_is_ignored_where_there_are_no_uids(monkeypatch, caplog):
+    monkeypatch.delattr(os, "geteuid", raising=False)
+    assert privileges.drop_privileges(config.from_env({"PUID": "1000"})) is True
+    assert "ignoring" in caplog.text

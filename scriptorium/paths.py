@@ -58,10 +58,10 @@ class PathMapper:
         return Path(stash_path)
 
     def to_stash(self, local: Path | str) -> str:
-        local = str(local)
         frm, to = _prefix(self.frm), _prefix(self.to)
         if frm == to:
-            return local
+            return str(local)
+        local = local.as_posix() if isinstance(local, Path) else _norm(local)
         if local and local == to:
             return frm or "/"
         if local.startswith(to + "/"):

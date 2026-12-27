@@ -48,6 +48,11 @@ def build(prov, n=3, **extra):
     return render_vtt(annotated, note=prov.as_json(**extra))
 
 
+def _write(name, text):
+    # The same bytes on every system.
+    (OUT / name).write_text(text, encoding="utf-8", newline="\n")
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -57,7 +62,7 @@ def main():
 
     # A plain transcript. Note as_dict emits mt_model as JSON null rather than
     # omitting it — consumers must treat null as "not translated".
-    (OUT / "transcript.vtt").write_text(
+    _write("transcript.vtt",
         build(transcript, cues=3, media="oshash:0123456789abcdef"))
 
     # A machine translation of a machine transcription. mt_model set, and
@@ -67,16 +72,16 @@ def main():
                              mt_model="gpt-4o-mini",
                              src="es", src_name="Spanish",
                              dst="en", dst_name="English", date=DATE)
-    (OUT / "translation.vtt").write_text(build(translation, cues=3))
+    _write("translation.vtt", build(translation, cues=3))
 
     # Output from before the stash-subs → Scriptorium rename. Still in the
     # wild, so still detected.
-    (OUT / "legacy-marker.vtt").write_text(
+    _write("legacy-marker.vtt",
         build(transcript).replace(MARKER, OLD_MARKER))
 
     # Hand-made subtitles. A false positive here mislabels someone's own work
     # as machine output, which is the costlier direction to get wrong.
-    (OUT / "human.vtt").write_text(render_vtt(cues(3)))
+    _write("human.vtt", render_vtt(cues(3)))
 
     # Detection sniffs the first and last _SNIFF_BYTES. On a long file the
     # annotation cue sits far past the head window, so only the tail sniff
@@ -85,7 +90,7 @@ def main():
                                            media_duration=2000.0),
                            note=transcript.as_json())
     assert len(long_file) > 2 * _SNIFF_BYTES, "fixture must exceed both windows"
-    (OUT / "marker-in-tail.vtt").write_text(long_file)
+    _write("marker-in-tail.vtt", long_file)
 
     # The documented blind spot: a marker in neither window is not found.
     # Sniffing the whole file would cost a full read per upload. Pinned so
@@ -96,7 +101,7 @@ def main():
               + middle.split("WEBVTT\n\n", 1)[1]
               + render_vtt(cues(200, start=2000.0)).split("WEBVTT\n\n", 1)[1])
     assert len(buried) > 2 * _SNIFF_BYTES
-    (OUT / "marker-buried.vtt").write_text(buried)
+    _write("marker-buried.vtt", buried)
 
     for f in sorted(OUT.iterdir()):
         print(f"{f.name:24} {f.stat().st_size:7} bytes")

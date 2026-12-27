@@ -7,6 +7,8 @@ import pytest
 
 from scriptorium import config, privileges
 
+pytestmark = pytest.mark.skipif(not hasattr(os, "geteuid"), reason="no uids on this system")
+
 
 class Syscalls:
     def __init__(self, monkeypatch, euid=0, fail=None):

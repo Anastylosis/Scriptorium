@@ -28,6 +28,8 @@ def run(*args, **env):
 
 
 def main():
+    # A Windows log is not UTF-8.
+    sys.stdout.reconfigure(errors="backslashreplace")
     speech = Path(sys.argv[1]).resolve()
     dirs = system.defaults()
     with tempfile.TemporaryDirectory() as tmp:
