@@ -22,12 +22,29 @@ def install_stop_handlers():
     signal.signal(signal.SIGINT, _stop)
 
 
+def _mcp(argv):
+    """`scriptorium mcp`. Before any logging: its stdout carries a protocol."""
+    try:
+        from . import mcp_server
+    except ImportError as e:
+        print(f"scriptorium mcp needs the mcp extra ({e}). Install it with:\n"
+              f'  uv tool install --python 3.12 "anastylosis-scriptorium[mcp]"',
+              file=sys.stderr)
+        return 2
+    return mcp_server.main(argv)
+
+
 def main(argv=None):
+    if not system.in_container():
+        argv = sys.argv[1:] if argv is None else argv
+        # A folder of that name is still ./mcp.
+        if argv[:1] == ["mcp"]:
+            return _mcp(argv[1:])
     ring = logsetup.configure()
     install_stop_handlers()
     try:
         cfg = (config.from_env() if system.in_container()
-               else cli.load_config(sys.argv[1:] if argv is None else argv))
+               else cli.load_config(argv))
     except config.ConfigError as e:
         log.error("configuration error: %s", e)
         return 2

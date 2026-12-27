@@ -11,6 +11,9 @@ is also its release page. Releases before 1.0.0 are on the
 
 - Scriptorium is on PyPI: `uv tool install --python 3.12 anastylosis-scriptorium`,
   and `uv tool upgrade anastylosis-scriptorium` for updates.
+- AI apps such as Claude Desktop can ask your worker what it is doing and why a
+  video failed, and ask it for subtitles: [For AI apps](docs/mcp.md). It only adds
+  requests, and is a separate part you choose to install.
 
 ## v1.1.1 (2026-12-27)
 

@@ -38,7 +38,7 @@ def parser():
         prog="scriptorium",
         description="Write subtitles beside your videos. Without a folder, it uses "
                     "the settings file (see --init) and environment variables.",
-        epilog="Settings: https://github.com/Anastylosis/Scriptorium/blob/master/"
+        epilog="For AI apps: scriptorium mcp --help. Settings: https://github.com/Anastylosis/Scriptorium/blob/master/"
                "docs/configuration.md")
     p.add_argument("folder", nargs="*",
                    help="a folder of videos to work on, instead of WATCH_DIRS")
@@ -79,7 +79,7 @@ def read_settings(path) -> dict:
         return {}
     except (OSError, UnicodeDecodeError) as e:
         raise config.ConfigError(f"could not read {path}: {e}") from None
-    known = set(settings.ALIASES).union(*(rows for _, rows in settings.GROUPS))
+    known = {*settings.ALIASES, *settings.MCP}.union(*(rows for _, rows in settings.GROUPS))
     out = {}
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
@@ -108,6 +108,12 @@ def _merge(file, env):
     if any(env.get(name, "").strip() for name in SOURCES):
         file = {k: v for k, v in file.items() if k not in SOURCES}
     return {**file, **{k: v for k, v in env.items() if v.strip() or k not in file}}
+
+
+def merged(env=None, path=None) -> dict:
+    """The settings file with the environment over it."""
+    return _merge(read_settings(path or system.settings_file()),
+                  dict(os.environ if env is None else env))
 
 
 def load_config(argv, env=None, path=None):

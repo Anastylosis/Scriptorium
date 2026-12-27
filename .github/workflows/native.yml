@@ -81,7 +81,7 @@ jobs:
       - uses: actions/download-artifact@v8.0.2
         with:
           path: art
-      - run: pip install -r requirements-dev.txt art/package/*.whl
+      - run: pip install -r requirements-dev.txt "$(echo art/package/*.whl)[mcp]"
       # Not from the checkout, or its scriptorium/ would hide the installed one.
       - name: Transcribe real speech
         run: |

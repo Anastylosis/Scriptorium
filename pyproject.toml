@@ -18,7 +18,7 @@ license = "GPL-3.0-only"
 # Python 3.12+, while the image was still on 3.11).
 requires-python = ">=3.12"
 readme = "README.md"
-dynamic = ["dependencies"]
+dynamic = ["dependencies", "optional-dependencies"]
 
 [project.urls]
 Homepage = "https://github.com/Anastylosis/Scriptorium"
@@ -35,6 +35,7 @@ scriptorium = ["web/*"]
 [tool.setuptools.dynamic]
 # The exact versions the image has and the smoke tests ran.
 dependencies = { file = ["requirements.txt"] }
+optional-dependencies.mcp = { file = ["requirements-mcp.txt"] }
 
 [tool.ruff]
 line-length = 100

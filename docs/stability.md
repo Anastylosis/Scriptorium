@@ -23,6 +23,8 @@ A minor version may add settings, fields and files.
   is not promised.
 - **Container paths:** `/models` and `/state`, and port 8088. These are the
   image's; [without Docker](without-docker.md) the folders are your own.
+- **AI apps:** the tools of `scriptorium mcp`, their arguments and error codes, and the
+  `MCP_` settings, as [listed](mcp.md). New ones may appear.
 - **HTTP:** `/healthz` answers without a password. The fields of `/json` and
   `/history` [listed here](how-it-works.md#status-page) keep their names and
   meaning; new ones may appear.

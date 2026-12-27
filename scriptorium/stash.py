@@ -40,10 +40,14 @@ class Client:
             with OPENER.open(req, timeout=self.timeout) as resp:
                 body = json.loads(resp.read().decode(errors="replace"))
         except urllib.error.HTTPError as e:
-            raise StashError(f"Stash HTTP {e.code}: {e.read().decode(errors='replace')[:400]}") from None
+            raise StashError(f"Stash HTTP {e.code}: "
+                             f"{self._redact(e.read().decode(errors='replace'))[:400]}") from None
         if body.get("errors"):
-            raise StashError(f"Stash GraphQL error: {body['errors']}")
+            raise StashError(self._redact(f"Stash GraphQL error: {body['errors']}"))
         return body["data"]
+
+    def _redact(self, text):
+        return text.replace(self.api_key, "[REDACTED]") if self.api_key else text
 
     def find_or_create_tag(self, name):
         data = self.execute(
@@ -164,6 +168,20 @@ class Client:
         )
         scene = data.get("findScene")
         return scene["tags"] if scene else None
+
+    def find_scene(self, scene_id):
+        """One scene, or None if there is none with that id."""
+        data = self.execute(
+            "query($id: ID!) { findScene(id: $id) { id title files { path } "
+            "tags { id name } } }", {"id": scene_id})
+        return data.get("findScene")
+
+    def add_scene_tags(self, scene_id, tag_ids):
+        # Merged on the server, so a tag added meanwhile is not clobbered.
+        self.execute(
+            "mutation($i: BulkSceneUpdateInput!) { bulkSceneUpdate(input: $i) { id } }",
+            {"i": {"ids": [scene_id],
+                   "tag_ids": {"ids": list(tag_ids), "mode": "ADD"}}})
 
     def set_scene_tags(self, scene_id, tag_ids):
         self.execute(

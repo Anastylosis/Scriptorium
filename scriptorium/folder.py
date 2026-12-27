@@ -61,6 +61,18 @@ def _lang(text):
     return langs.normalize(text)
 
 
+def is_empty(path):
+    """Whether a file can be a marker: nothing in it, or only blank text."""
+    try:
+        size = os.path.getsize(path)
+        if size == 0 or size > 16:
+            return size == 0
+        with open(path, "rb") as f:
+            return not f.read(16).removeprefix(b"\xef\xbb\xbf").strip()
+    except OSError:
+        return False
+
+
 def read_markers(names):
     """(directory langs, {key: langs}, unreadable marker names).
 
@@ -593,15 +605,7 @@ class FolderLibrary:
             if name == MARKER + NAMES or name.endswith("." + MARKER + NAMES):
                 continue
             path = os.path.join(dirpath, name)
-            try:
-                empty = os.path.getsize(path) == 0
-                if not empty and os.path.getsize(path) <= 16:
-                    with open(path, "rb") as f:
-                        empty = not f.read(16).removeprefix(
-                            b"\xef\xbb\xbf").strip()
-            except OSError:
-                empty = False
-            if empty:
+            if is_empty(path):
                 out.append(name)
             elif path not in self._warned and read_markers([name])[:2] != ([], {}):
                 self._warned.add(path)

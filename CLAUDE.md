@@ -59,6 +59,7 @@ web/          app.js and style.css, no build step
 moansubs.py   optional lookup of a ready-made subtitle before transcribing
 history.py    per-scene outcomes in STATE_DIR, served at /history
 updates.py    newer-release check against GitHub; off on 0.0.0 builds
+mcp_server.py `scriptorium mcp`: a client of a worker that may be elsewhere; needs the mcp extra
 healthcheck.py  what the image's HEALTHCHECK runs
 ```
 
@@ -81,6 +82,19 @@ tuple; there is no Cue class.
   would clash with a `STASH_URL` in the file.
 - `requirements.txt` is the package's dependency list too. A line only another
   system needs carries `; sys_platform == "win32"`, which `make pins` skips.
+
+## MCP server
+
+- It uses only what `docs/stability.md` promises: the worker may be older or
+  elsewhere. `test_only_promised_fields_are_used` holds it to that.
+- It adds, never removes. A per-video marker replaces the folder's, so
+  `request_marker` writes out the languages in force before the new one.
+- Every blocking call runs in a thread that can be left behind; `_go(stop)` comes
+  right before each write, so an abandoned call does not write later. `_leave` ends
+  with `os._exit`, since a thread on a dead mount never ends. A set of marker files
+  is written whole (`_writing`): a stop in between would drop languages.
+- `MCP_*` settings live in the shared settings file (`settings.MCP`); the worker
+  accepts and ignores them.
 
 ## Folder mode
 

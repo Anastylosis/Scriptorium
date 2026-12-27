@@ -2,3 +2,4 @@ pytest==9.2.0
 ruff==0.17.8
 av==18.1.1
 numpy==2.5.3
+-r requirements-mcp.txt

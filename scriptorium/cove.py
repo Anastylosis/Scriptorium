@@ -53,7 +53,7 @@ class Client:
             with OPENER.open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
         except urllib.error.HTTPError as e:
-            detail = self._redact(e.read().decode(errors="replace")[:400])
+            detail = self._redact(e.read().decode(errors="replace"))[:400]
             raise CoveError(f"Cove HTTP {e.code} on {method} {path.split('?')[0]}: "
                             f"{detail}", status=e.code) from None
         return json.loads(raw) if raw.strip() else None
