@@ -621,10 +621,11 @@ class FolderLibrary:
             return None
         # A file still being copied in is not a file yet: half an mkv gives a
         # short transcript, and nothing would ever come back to finish it.
-        # A future mtime (clock skew, restored backup) is not settling.
+        # Slightly in the future counts too: a NAS clock a few seconds fast. Far
+        # in the future (a restored backup) is not settling.
         age = time.time() - st.st_mtime
-        if 0 <= age < self.cfg.watch.min_age:
-            log.debug("%s changed %ds ago, leaving it to settle", path, age)
+        if abs(age) < self.cfg.watch.min_age:
+            log.debug("%s changed %ds ago, leaving it to settle", path, max(age, 0))
             self._settling.add(str(path))
             return None
         if self.ledger.handled(path, st.st_size, st.st_mtime, targets,

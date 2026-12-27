@@ -17,8 +17,14 @@ is also its release page. Releases before 1.0.0 are on the
 
 ### Better
 
-- Translating with a reasoning model in Ollama, such as Gemma 4 or Qwen 3, is about
-  three times faster: it is told not to think first, which did not improve the subtitles.
+- Translating with a reasoning model in Ollama, such as Gemma 4 or Qwen 3, is much
+  faster: it is told not to think first. Gemma 4 took a third of the time in our
+  comparison, for equally good subtitles.
+
+### Fixed
+
+- Folder mode could take a video still being copied when the clock of the NAS runs a
+  little fast.
 
 ## v1.1.1 (2026-12-27)
 

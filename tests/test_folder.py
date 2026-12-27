@@ -130,6 +130,16 @@ def test_only_video_files_and_visible_directories_are_offered(tmp_path):
     assert list(targets(library(tmp_path))) == ["clip.mkv"]
 
 
+def test_a_copy_onto_a_nas_whose_clock_is_fast_is_left_alone_too(tmp_path):
+    f = tmp_path / "clip.mkv"
+    video(f)
+    os.utime(f, (time.time() + 30,) * 2)
+    assert library(tmp_path, WATCH_MIN_AGE="60").poll() == []
+    # A date far ahead is not a copy in progress, and must not wait for years.
+    os.utime(f, (time.time() + 86400,) * 2)
+    assert len(library(tmp_path, WATCH_MIN_AGE="60").poll()) == 1
+
+
 def test_a_file_still_being_copied_in_is_left_alone(tmp_path):
     video(tmp_path / "clip.mkv")
     lib = library(tmp_path, WATCH_MIN_AGE="600")
