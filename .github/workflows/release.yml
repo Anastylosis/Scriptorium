@@ -29,6 +29,9 @@ jobs:
             echo "::error::tag ${tag} is not vX.Y.Z, so the image would ship a 0.0.0 provenance version"
             exit 1
           fi
+      - uses: actions/checkout@v7.0.1
+      - name: Check the changelog has a section for it
+        run: python3 scripts/changelog.py "$GITHUB_REF_NAME"
 
   # A tag can sit on a commit whose own runs failed or never finished.
   ci:
@@ -78,22 +81,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Generate changelog
+      - name: Cut out this release's changelog
         id: changelog
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          # The last release, not the last tag: a tag whose run failed published
-          # nothing, and its changes belong in these notes.
-          PREV_TAG=$(gh release view --json tagName --jq .tagName || echo "")
-          if [ -z "$PREV_TAG" ]; then
-            CHANGELOG=$(git log --oneline --no-merges)
-          else
-            CHANGELOG=$(git log --oneline --no-merges "${PREV_TAG}..HEAD")
-          fi
+          notes=$(python3 scripts/changelog.py "$GITHUB_REF_NAME")
           {
             echo "changelog<<CHANGELOG_EOF"
-            echo "$CHANGELOG"
+            echo "$notes"
             echo "CHANGELOG_EOF"
           } >> "$GITHUB_OUTPUT"
 
@@ -133,6 +127,8 @@ jobs:
             dist/SHA256SUMS
           fail_on_unmatched_files: true
           body: |
+            ${{ steps.changelog.outputs.changelog }}
+
             ## Which one do I need?
 
             | You have | Use |
@@ -169,7 +165,3 @@ jobs:
               oci://${{ steps.image.outputs.repo }}:${{ steps.image.outputs.tag }} \
               --owner ${{ github.repository_owner }}
             ```
-
-            ## Changes
-
-            ${{ steps.changelog.outputs.changelog }}
