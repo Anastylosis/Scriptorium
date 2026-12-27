@@ -1,5 +1,5 @@
-# Stash mode. No Stash? Use docker-compose.folder.example.yml, or
-# docker-compose.cove.example.yml for Cove.
+# Stash mode. No Stash? Use docker-compose-folder.example.yml, or
+# docker-compose-cove.example.yml for Cove.
 services:
   scriptorium:
     image: ghcr.io/anastylosis/scriptorium:latest
@@ -36,7 +36,7 @@ services:
   # The worker reaches it as http://ollama:11434 over the compose network, so
   # no port is published: Ollama's API has no authentication.
   ollama:
-    image: ollama/ollama:0.35.0
+    image: ollama/ollama:0.40.26
     container_name: ollama
     profiles: ["translate"]
     volumes:

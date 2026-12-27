@@ -11,11 +11,11 @@ checked on.
 
 ## Setup
 
-Copy `docker-compose.cove.example.yml` to `docker-compose.yml`, point the
+Copy `docker-compose-cove.example.yml` to `docker-compose.yml`, point the
 first volume at your video library, and start it:
 
 ```sh
-curl -o docker-compose.yml https://raw.githubusercontent.com/Anastylosis/Scriptorium/master/docker-compose.cove.example.yml
+curl -o docker-compose.yml https://raw.githubusercontent.com/Anastylosis/Scriptorium/master/docker-compose-cove.example.yml
 $EDITOR docker-compose.yml
 docker compose up -d
 ```

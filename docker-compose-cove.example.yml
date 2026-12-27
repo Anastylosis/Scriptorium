@@ -1,24 +1,30 @@
-# Folder mode: no Stash. It watches a mount, and an empty file named subs.en
-# in a folder asks for English subtitles for every video in it and below.
-# Using Stash instead? See docker-compose.example.yml.
+# Cove mode. Using Stash? See docker-compose.example.yml. Neither?
+# docker-compose-folder.example.yml.
 services:
   scriptorium:
     image: ghcr.io/anastylosis/scriptorium:latest
     container_name: scriptorium
     volumes:
+      # Read-write, at the same container path Cove uses, or set PATH_FROM/PATH_TO.
       - /path/to/your/videos:/media
-      # Small; holds the ledger that stops a video being done twice.
-      - scriptorium-state:/state
       - scriptorium-models:/models
     ports:
       - "8088:8088"
     environment:
-      - WATCH_DIRS=/media
-      # With no subs.<lang> marker anywhere, transcribe whatever is spoken.
-      - WATCH_LANGS=auto
+      - COVE_URL=http://cove:5073
+      # Only needed if authentication is on. The token's user must be
+      # allowed to read files.
+      - COVE_API_TOKEN=
+      - PATH_FROM=/media
+      - PATH_TO=/media
+      - MODEL=large-v3-turbo
+      - COMPUTE_TYPE=int8
+      - THREADS=6
+      - POLL_SECONDS=120
       # Write subtitles as this user instead of root. Set both; see SECURITY.md.
       # - PUID=1000
       # - PGID=1000
+      # Any subs:<lang> tag you create in Cove is picked up automatically.
       # Uncomment together with the ollama service below to enable
       # translation into languages Whisper cannot produce directly.
       # - OLLAMA_URL=http://ollama:11434
@@ -31,7 +37,7 @@ services:
   # The worker reaches it as http://ollama:11434 over the compose network, so
   # no port is published: Ollama's API has no authentication.
   ollama:
-    image: ollama/ollama:0.35.0
+    image: ollama/ollama:0.40.26
     container_name: ollama
     profiles: ["translate"]
     volumes:
@@ -40,5 +46,4 @@ services:
 
 volumes:
   scriptorium-models:
-  scriptorium-state:
   ollama:

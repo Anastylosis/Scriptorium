@@ -16,3 +16,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # The compose examples, for the Ollama version. Dependabot reads only names
+  # like docker-compose-<mode>.example.yml, not docker-compose.<mode>.example.yml.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      compose:
+        patterns: ["*"]

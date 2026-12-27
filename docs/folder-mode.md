@@ -4,7 +4,7 @@ Set `WATCH_DIRS` and there is no Stash in the picture: the worker walks the
 mount, transcribes what it finds, and writes the subtitle beside the video.
 Nothing else changes — same models, same marker, same status page.
 
-[`docker-compose.folder.example.yml`](../docker-compose.folder.example.yml)
+[`docker-compose-folder.example.yml`](../docker-compose-folder.example.yml)
 is the whole setup: mount your videos at `/media`, keep `/state` on a volume
 (it holds the ledger), and `WATCH_DIRS=/media` switches folder mode on.
 

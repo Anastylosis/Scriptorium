@@ -44,7 +44,7 @@ download is paid for once. Drop `RUN_ONCE=1` to leave it watching.
 Get the folder compose file, set the one path, and start it:
 
 ```sh
-curl -o docker-compose.yml https://raw.githubusercontent.com/Anastylosis/Scriptorium/master/docker-compose.folder.example.yml
+curl -o docker-compose.yml https://raw.githubusercontent.com/Anastylosis/Scriptorium/master/docker-compose-folder.example.yml
 $EDITOR docker-compose.yml     # change /path/to/your/videos
 docker compose up -d
 ```
@@ -108,7 +108,7 @@ ever read.
 ## Using it with Cove
 
 [Cove](https://yourcove.net) works the same way, with `subs:<lang>` tags on
-videos. Start from `docker-compose.cove.example.yml`: set `COVE_URL` and
+videos. Start from `docker-compose-cove.example.yml`: set `COVE_URL` and
 `COVE_API_TOKEN`, and mount the library at the path Cove reports (or map it
 with `PATH_FROM`/`PATH_TO`). After each video, the worker asks Cove to rescan
 that video so the caption attaches. Avoid scanning the folder in Cove: that
