@@ -79,7 +79,7 @@ def web():
 
 def state(library="folder", **more):
     return {"status": "idle", "paused": False, "library": library,
-            "version": "1.2.0", "started": 1000.0, "next_poll": 2000.0,
+            "version": "1.2.0", "started": 1.7e9, "next_poll": 1.7e9 + 60,
             "queue": 0, "upcoming": [], "held_count": 0, "held": [],
             "request_tags": [], "health": {}, "update": None, "scene": None} | more
 
@@ -293,14 +293,15 @@ def test_results_come_in_parts(tmp_path, web):
 
 def test_held_videos_say_why_and_when(tmp_path, web):
     held = {"id": "7", "title": "t", "why": "the LLM is away", "tries": 1,
-            "budget": 5, "due": 3000.0, "key": "private to the page"}
+            "budget": 5, "due": 1.7e9, "key": "private to the page"}
     s = load(tmp_path, MCP_WORKER_URL=web({"/json": state(
         held_count=1, held=[held, "junk"],
-        health={"LLM": {"ok": False, "detail": "refused", "at": 1.0}})}).url)
+        health={"LLM": {"ok": False, "detail": "refused", "at": 1.7e9}})}).url)
     out = call(s, "worker_status")
     assert out["held"][0]["why"] == "the LLM is away"
-    assert "key" not in out["held"][0] and out["held"][0]["due"].startswith("1970-01-01")
+    assert "key" not in out["held"][0] and out["held"][0]["due"].startswith("2023-11-1")
     assert out["servers"]["LLM"]["ok"] is False
+    assert None not in (out["started"], out["next_poll"], out["servers"]["LLM"]["at"])
 
 
 @pytest.mark.parametrize("answer,code", [
