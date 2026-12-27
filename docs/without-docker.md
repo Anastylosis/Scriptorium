@@ -12,11 +12,15 @@ same settings; Docker remains the better fit for a NAS or a server.
 
 ## Install
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run
-the `uv tool install` command from the
-[release page](https://github.com/Anastylosis/Scriptorium/releases/latest). uv
-brings its own Python. To update, run the command from the newer release.
-`uv tool uninstall anastylosis-scriptorium` removes it.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then:
+
+```sh
+uv tool install --python 3.12 anastylosis-scriptorium
+```
+
+uv brings its own Python. `uv tool upgrade anastylosis-scriptorium` updates it, and
+`uv tool uninstall anastylosis-scriptorium` removes it. If you installed 1.1.1 from its
+release page, run the install command once more before you use `upgrade`.
 
 The name `scriptorium` on PyPI belongs to another project: do not install that one.
 
