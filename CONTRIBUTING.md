@@ -3,8 +3,9 @@
 ## Cutting a release
 
 The tag is the version. There is nothing to bump: `pyproject.toml` stays at
-`0.0.0`, and only a release build learns its number, from the tag. Tag and
-push:
+`0.0.0`, and only a release build learns its number, from the tag. In
+[CHANGELOG.md](CHANGELOG.md), rename **Unreleased** to `## v0.8.0 (YYYY-MM-DD)`,
+commit that, then tag and push:
 
 ```bash
 git tag -a v0.8.0 -m "v0.8.0"
@@ -17,13 +18,21 @@ Pushing the tag runs [`.github/workflows/release.yml`](.github/workflows/release
   if it does not. The tag reaches the image as the `VERSION` build arg and is
   baked into every generated subtitle's provenance and shown on the status
   page. A tag that is not a version would not fail anything further on — it
-  would publish an image tagged `0.8` whose subtitles all claim `0.0.0`.
+  would publish an image tagged `0.8` whose subtitles all claim `0.0.0`. It
+  also fails without a section for the tag in `CHANGELOG.md`.
 - **`native`** builds the package with that version, then installs it and
   transcribes real speech on Linux, Windows and macOS. Nothing is published
   if one of them fails.
 - **`docker`** builds, attests and publishes the image to `ghcr.io`.
-- **`notes`** publishes the GitHub release: how to install on each system, the
-  package with its checksum and attestation, the image reference and a changelog.
+- **`pypi`** publishes the package as
+  [`anastylosis-scriptorium`](https://pypi.org/project/anastylosis-scriptorium/).
+  PyPI trusts this workflow directly, so there is no token: the project's
+  *Publishing* page there names the owner `Anastylosis`, the repository
+  `Scriptorium`, the workflow `release.yml` and the environment `publish`. A
+  version can never be uploaded twice, not even after deleting it.
+- **`notes`** publishes the GitHub release: the changelog's section, how to
+  install on each system, the package with its checksum and attestation, and the
+  image reference.
 
 Anything built without a release tag — dev images, a local `make image`, the
 test suite — reports `0.0.0`. That is deliberate: a dev image used to stamp

@@ -1,0 +1,57 @@
+# Changelog
+
+What changed for people who run Scriptorium, newest first. A release's section
+is also its release page. Releases before 1.0.0 are on the
+[releases page](https://github.com/Anastylosis/Scriptorium/releases), and
+[Upgrading](docs/upgrading.md) says what to check between versions.
+
+## Unreleased
+
+### New
+
+- Scriptorium is on PyPI: `uv tool install --python 3.12 anastylosis-scriptorium`,
+  and `uv tool upgrade anastylosis-scriptorium` for updates.
+
+## v1.1.1 (2026-12-27)
+
+### New
+
+- Scriptorium installs without Docker, on Windows 10 and 11, Macs with Apple
+  Silicon, and Linux: [Without Docker](docs/without-docker.md).
+- It takes the folder and languages on the command line: `scriptorium
+  "/path/to/videos" --lang en,es`. With `--once` it stops when it is done.
+
+## v1.0.0 (2026-12-27)
+
+Scriptorium 1.0: from here on, the settings, tags, file names and `/json` fields listed in [What stays the same](docs/stability.md) won't break your setup without notice.
+
+### Before you upgrade
+
+Pull the new image and restart; your settings, tags and subtitles carry over. The container now stops at startup, and says why, for settings that never worked as meant:
+
+- A turbo model as `TRANSLATE_MODEL`: it wrote the spoken language into `.en.srt`.
+- A user name or password inside `STASH_URL`, `COVE_URL`, `LLM_URL`, `OLLAMA_URL` or `MOANSUBS_URL`: it never connected, and the password could show in the log.
+- `BEAM_SIZE` below 1, `THREADS` below 0, `POLL_SECONDS` above a year, and wildcards in `WATCH_EXTENSIONS` other than a leading `*.`.
+
+If you ran the 0.13.2 `retime.py` with `--backup` on a folder around your library, on two folders of the same name, or on a backup disk that filled up, some originals were not kept.
+
+### Your own subtitles are safer
+
+- Folder mode keeps your corrections to a generated subtitle when the video changes, for subtitles made from this version on.
+- `REGENERATE=always` no longer replaces a hand-made subtitle in a language you didn't ask for.
+- `retime.py` never changes a file without a complete copy of it, and is now in the image.
+
+### Fixed
+
+- Both lines of a two-line translation are kept.
+- `IGNORE_TAGS` also works with `TAG_DISCOVERY=false`, and taking off one of several request tags while a scene waits is honoured.
+- A silent scene is done, not failed.
+- One unreachable folder no longer stops the others.
+- A fresh install with `PUID` set can write to its new volumes.
+
+### Status page
+
+- It can't be shown in a frame on another site, such as a dashboard; link to it instead.
+- `/json` has a [list of fields](docs/how-it-works.md#status-page) you can rely on.
+
+Everything that behaves differently: [Upgrading](docs/upgrading.md).

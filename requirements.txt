@@ -13,7 +13,7 @@ filelock==4.3.2
 flatbuffers==26.12.11
 fsspec==2026.7.0
 h11==0.16.0
-hf-xet==1.6.0
+hf-xet==1.8.2
 httpcore2==2.16.2
 httpx2==2.16.2
 huggingface_hub==2.8.0
