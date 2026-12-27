@@ -66,10 +66,33 @@ jobs:
       go-version-build-arg: false
       version-build-args: true
 
+  # Before the release page, which tells people to install from there. PyPI
+  # trusts this workflow (CONTRIBUTING.md), so there is no token to keep.
+  pypi:
+    needs: [docker, native]
+    name: Publish on PyPI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: publish
+      url: https://pypi.org/project/anastylosis-scriptorium/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: package
+          path: dist
+      # PyPI takes a version once; --check-url lets a second attempt pass over
+      # a file that is there already.
+      - run: |
+          pipx run --spec uv==0.14.0 uv publish --trusted-publishing always \
+            --check-url https://pypi.org/simple/ dist/*.whl
+
   # go-release.yml does not fit here: it runs `go test` and builds Go
   # binaries, and this project ships an image and a Python package.
   notes:
-    needs: [docker, native]
+    needs: [docker, native, pypi]
     name: Publish GitHub release
     runs-on: ubuntu-latest
     permissions:
@@ -142,11 +165,12 @@ jobs:
             Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then:
 
             ```sh
-            uv tool install --python 3.12 https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.package.outputs.wheel }}
+            uv tool install --python 3.12 anastylosis-scriptorium
             scriptorium "path/to/your/videos" --once
             ```
 
-            The same command installs an update.
+            `uv tool upgrade anastylosis-scriptorium` installs an update. If you installed 1.1.1 from
+            its release page, run the first command once more. The package is also attached below.
             [Without Docker](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/without-docker.md) has the rest.
 
             ## Docker

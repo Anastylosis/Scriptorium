@@ -61,3 +61,11 @@ def test_a_tag_without_a_section_stops_the_release(capsys):
 def test_the_real_changelog_has_the_first_stable_release(capsys):
     assert changelog.main(["changelog.py", "v1.0.0"]) == 0
     assert "### Before you upgrade" in capsys.readouterr().out
+
+
+def test_links_of_a_file_are_rewritten_in_place(tmp_path):
+    f = tmp_path / "README.md"
+    f.write_text("[a](docs/a.md#b) [c](https://x.test/) [d](#here) – é\n", encoding="utf-8")
+    assert changelog.main(["changelog.py", "--links", str(f), "v1.2.3"]) == 0
+    assert f.read_text(encoding="utf-8") == (
+        f"[a]({changelog.REPO}/blob/v1.2.3/docs/a.md#b) [c](https://x.test/) [d](#here) – é\n")

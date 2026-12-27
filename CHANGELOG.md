@@ -9,6 +9,13 @@ is also its release page. Releases before 1.0.0 are on the
 
 ### New
 
+- Scriptorium is on PyPI: `uv tool install --python 3.12 anastylosis-scriptorium`,
+  and `uv tool upgrade anastylosis-scriptorium` for updates.
+
+## v1.1.1 (2026-12-27)
+
+### New
+
 - Scriptorium installs without Docker, on Windows 10 and 11, Macs with Apple
   Silicon, and Linux: [Without Docker](docs/without-docker.md).
 - It takes the folder and languages on the command line: `scriptorium

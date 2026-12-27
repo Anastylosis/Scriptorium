@@ -24,6 +24,12 @@ Pushing the tag runs [`.github/workflows/release.yml`](.github/workflows/release
   transcribes real speech on Linux, Windows and macOS. Nothing is published
   if one of them fails.
 - **`docker`** builds, attests and publishes the image to `ghcr.io`.
+- **`pypi`** publishes the package as
+  [`anastylosis-scriptorium`](https://pypi.org/project/anastylosis-scriptorium/).
+  PyPI trusts this workflow directly, so there is no token: the project's
+  *Publishing* page there names the owner `Anastylosis`, the repository
+  `Scriptorium`, the workflow `release.yml` and the environment `publish`. A
+  version can never be uploaded twice, not even after deleting it.
 - **`notes`** publishes the GitHub release: the changelog's section, how to
   install on each system, the package with its checksum and attestation, and the
   image reference.

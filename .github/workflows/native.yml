@@ -40,6 +40,9 @@ jobs:
         run: |
           sed -i "s/^version = \"0\.0\.0\"$/version = \"${GITHUB_REF_NAME#v}\"/" pyproject.toml
           grep -qx "version = \"${GITHUB_REF_NAME#v}\"" pyproject.toml
+      - name: Links of the readme, which PyPI shows on its own page
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python scripts/changelog.py --links README.md "$GITHUB_REF_NAME"
       - run: pip wheel --no-deps -w dist .
       - name: Synthesise speech
         run: |

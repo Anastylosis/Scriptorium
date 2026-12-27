@@ -1,9 +1,11 @@
 """Print a release's section of CHANGELOG.md, for release.yml.
 
     python scripts/changelog.py v1.2.3
+    python scripts/changelog.py --links README.md v1.2.3
 
 Fails when the tag has no section or an empty one, so that a release cannot go
-out without saying what changed.
+out without saying what changed. With --links it instead rewrites a file's links
+into the repository, for a page that cannot resolve them.
 """
 
 import re
@@ -42,6 +44,10 @@ def unwrap(text):
 
 
 def main(argv):
+    if len(argv) == 4 and argv[1] == "--links":
+        path = Path(argv[2])
+        path.write_text(links(path.read_text(encoding="utf-8"), argv[3]), encoding="utf-8")
+        return 0
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2
