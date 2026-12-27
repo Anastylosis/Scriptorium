@@ -1,0 +1,21 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "run_scriptorium",
+      "description": "Run the installed scriptorium program, which writes subtitles beside videos, and return its stdout, stderr and exit code. Pass the arguments after 'scriptorium' as a list, e.g. [\"/path/to/videos\", \"--lang\", \"en\", \"--once\"]. Always pass --once, or it keeps running. It takes minutes per video. Ask the user before running it on a whole library.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Arguments after 'scriptorium', one per element: the folder, --lang with bare language codes separated by commas, --once. Or only --init to create the settings file, or only --version."
+          }
+        },
+        "required": ["args"],
+        "additionalProperties": false
+      }
+    }
+  }
+]
