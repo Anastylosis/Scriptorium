@@ -5,7 +5,7 @@ is also its release page. Releases before 1.0.0 are on the
 [releases page](https://github.com/Anastylosis/Scriptorium/releases), and
 [Upgrading](docs/upgrading.md) says what to check between versions.
 
-## Unreleased
+## v1.2.0 (2026-12-27)
 
 ### New
 
@@ -14,6 +14,8 @@ is also its release page. Releases before 1.0.0 are on the
 - AI apps such as Claude Desktop can ask your worker what it is doing and why a
   video failed, and ask it for subtitles: [For AI apps](docs/mcp.md). It only adds
   requests, and is a separate part you choose to install.
+- A [skill for AI assistants](llm/README.md) such as Claude Code, so that they know how
+  to set up and run Scriptorium, and what to ask you first.
 
 ### Better
 
