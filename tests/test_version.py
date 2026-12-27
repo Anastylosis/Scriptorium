@@ -48,10 +48,10 @@ def test_the_running_version_looks_like_a_version():
     assert re.fullmatch(r"\d+\.\d+\.\d+", scriptorium.__version__)
 
 
-def test_the_suite_itself_claims_no_release():
-    # Nothing built the tests, so a real number here would mean the fallback
-    # had been replaced by a hardcoded one again.
-    assert scriptorium.__version__ == "0.0.0"
+def test_only_an_installed_release_claims_a_number():
+    # The release run tests the package it is about to publish. Any other
+    # number would mean the fallback had been replaced by a hardcoded one.
+    assert scriptorium.__version__ == scriptorium._resolve(scriptorium._packaged())
 
 
 def test_pyproject_does_not_carry_a_second_version_to_drift():

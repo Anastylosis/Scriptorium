@@ -569,7 +569,8 @@ def test_a_broken_url_does_not_take_the_settings_page_down(served):
 
 
 def test_the_live_reply_names_the_version(server):
-    assert json.loads(call(server[0], "GET", "/live")[2])["version"] == "0.0.0"
+    from scriptorium import __version__
+    assert json.loads(call(server[0], "GET", "/live")[2])["version"] == __version__
 
 
 def test_all_scenes_held_back_are_counted_not_only_those_listed():

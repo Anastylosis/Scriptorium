@@ -80,8 +80,12 @@ jobs:
 
       - name: Generate changelog
         id: changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
+          # The last release, not the last tag: a tag whose run failed published
+          # nothing, and its changes belong in these notes.
+          PREV_TAG=$(gh release view --json tagName --jq .tagName || echo "")
           if [ -z "$PREV_TAG" ]; then
             CHANGELOG=$(git log --oneline --no-merges)
           else
