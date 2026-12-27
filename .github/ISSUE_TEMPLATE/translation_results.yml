@@ -1,0 +1,70 @@
+name: Translation model results
+description: Share how a translation model did for you, in any language
+title: "Translation results: "
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Thank you! See [the comparison so far](https://github.com/Anastylosis/Scriptorium/blob/master/docs/translation-models.md).
+        Good and bad results both help, and so does a language that is there already.
+
+  - type: input
+    id: model
+    attributes:
+      label: Models
+      placeholder: "gemma4:e4b, translategemma:4b"
+    validations:
+      required: true
+
+  - type: input
+    id: languages
+    attributes:
+      label: Languages
+      placeholder: "English to Czech and back"
+    validations:
+      required: true
+
+  - type: textarea
+    id: results
+    attributes:
+      label: Report
+      description: >
+        Paste `translation-comparison.md`, which
+        `python scripts/compare_models.py --lang cs gemma4:e4b` writes. Without it, tell
+        us what you translated and how it went.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: speaker
+    attributes:
+      label: How well do you know the language?
+      description: Your judgement counts more than the score.
+      options:
+        - I am a native speaker
+        - I speak it well
+        - A little, or not at all
+    validations:
+      required: true
+
+  - type: textarea
+    id: judgement
+    attributes:
+      label: What did you notice?
+      description: >
+        Wrong meaning, stiff or unnatural lines, the wrong "you" or gender, anything it
+        refused or toned down. A few lines are enough.
+
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: Processor, memory, and graphics card if it was used.
+      placeholder: "Ryzen 7 7700, 32 GB, RTX 4060 8 GB"
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings you changed
+      placeholder: "TRANSLATE_MODE=lines, OLLAMA_BATCH=10"

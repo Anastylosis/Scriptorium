@@ -56,18 +56,21 @@ servers answer with whatever is loaded. `OLLAMA_PULL` is ignored. Batching,
 
 ## Which model
 
-| Model | Size | Notes |
+| Model | Download | Notes |
 |---|---|---|
-| `translategemma:4b` | ~3 GB | Default. Google's purpose-built translation model, 55 languages. Best speed/quality for this job. |
-| `translategemma:12b` | ~8 GB | Noticeably better on idiom and register. Roughly 3x slower on CPU. |
-| `qwen3:8b` | ~5 GB | Generalist. Handles the batched-context prompt better; useful if you want to tweak the prompt for tone. |
+| `translategemma:4b` | 3.3 GB | Default. Google's translation model, 55 languages. The fastest, and the one for a computer with 8 GB of memory. |
+| `gemma4:e4b` | 6.6 GB | The best all-rounder: closer to human translations into German, Polish and Japanese, and more natural in conversation. About 30% slower, and needs about 8 GB of memory for itself. |
+| `translategemma:12b` | 8.1 GB | Good into English. Three times slower than the default, and needs about 13 GB. |
+
+**[Which translation model](translation-models.md)** has the whole comparison: six models
+in Polish, German, Spanish and Japanese, with examples, speed, memory, what to pick for
+which language, and how to test your own.
 
 Licences differ. TranslateGemma's weights come under Google's
 [Gemma Terms of Use](https://ai.google.dev/gemma/terms), which is not an
 open-source licence and binds you to a prohibited-use policy for as long as
-you run the model. Qwen3 is released under Apache-2.0. If that
-matters for your library, set `OLLAMA_MODEL=qwen3:8b`; it uses the JSON
-protocol below and needs no other change.
+you run the model. Gemma 4 is released under Apache-2.0. If that matters for
+your library, set `OLLAMA_MODEL=gemma4:e4b`; it needs no other change.
 
 TranslateGemma is translation-only — it won't return structured JSON. The worker
 detects this from the model name and switches to a line-oriented protocol

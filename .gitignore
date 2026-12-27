@@ -20,3 +20,4 @@ coverage.xml
 
 # Claude Code local settings (permissions for this checkout).
 .claude/settings.local.json
+translation-comparison.*

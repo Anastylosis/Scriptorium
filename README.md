@@ -126,7 +126,9 @@ goes through an LLM on Ollama. Start the bundled service with
 
 - The default `translategemma:4b` is under Google's
   [Gemma Terms of Use](https://ai.google.dev/gemma/terms), not an open-source
-  licence. `OLLAMA_MODEL=qwen3:8b` (Apache-2.0) works with no other change.
+  licence. `OLLAMA_MODEL=gemma4:e4b` (Apache-2.0) works with no other change.
+- `gemma4:e4b` also translates better into several languages, if you have the memory:
+  [we compared six models](docs/translation-models.md).
 - **The default `large-v3-turbo` cannot translate.** It silently returns the
   source language instead, so non-English audio asked for in English needs
   `OLLAMA_URL` or `TRANSLATE_MODEL=large-v3`; with neither it is skipped and
@@ -163,6 +165,7 @@ moandrop push --generated "Some Scene.mp4" "Some Scene.en.srt"
 - [Stash mode](docs/stash-mode.md) — setup, tags, language codes, existing captions
 - [Cove mode](docs/cove-mode.md) — the same tags in Cove, per-video rescans
 - [Translation](docs/translation.md) — Ollama, model choice, turbo and English
+- [Which translation model](docs/translation-models.md) — six models compared in four languages, and how to add yours
 - [Generated subtitles](docs/generated-subtitles.md) — the marker, regenerating, VTT, provenance, sharing
 - [How it works](docs/how-it-works.md) — routing, hallucination handling, performance, status page
 - [Configuration](docs/configuration.md) — every environment variable

@@ -20,6 +20,9 @@ is also its release page. Releases before 1.0.0 are on the
 - Translating with a reasoning model in Ollama, such as Gemma 4 or Qwen 3, is much
   faster: it is told not to think first. Gemma 4 took a third of the time in our
   comparison, for equally good subtitles.
+- [Which translation model](docs/translation-models.md): six models compared in Polish,
+  German, Spanish and Japanese, what to use for which language, and a script to test
+  your own. Tell us how yours did.
 
 ### Fixed
 
