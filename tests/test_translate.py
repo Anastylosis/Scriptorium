@@ -246,7 +246,7 @@ def test_default_api_is_ollama_and_request_is_unchanged(monkeypatch):
     assert req.full_url == "http://ollama:11434/api/chat"
     assert json.loads(req.data) == {
         "model": "q", "messages": [{"role": "user", "content": "hi"}],
-        "stream": False, "options": {"temperature": 0.2}, "format": "json"}
+        "stream": False, "think": False, "options": {"temperature": 0.2}, "format": "json"}
     assert not req.has_header("Authorization")
 
 

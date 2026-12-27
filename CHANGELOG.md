@@ -15,6 +15,11 @@ is also its release page. Releases before 1.0.0 are on the
   video failed, and ask it for subtitles: [For AI apps](docs/mcp.md). It only adds
   requests, and is a separate part you choose to install.
 
+### Better
+
+- Translating with a reasoning model in Ollama, such as Gemma 4 or Qwen 3, is about
+  three times faster: it is told not to think first, which did not improve the subtitles.
+
 ## v1.1.1 (2026-12-27)
 
 ### New

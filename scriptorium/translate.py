@@ -183,6 +183,9 @@ class Ollama:
             "model": self.cfg.model,
             "messages": [{"role": "user", "content": prompt}],
             "stream": False,
+            # A reasoning model thinks by default, for minutes per batch. Models
+            # that cannot think take this too.
+            "think": False,
             "options": {"temperature": 0.2},
         }
         if json_format:
