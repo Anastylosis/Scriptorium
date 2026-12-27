@@ -8,6 +8,9 @@ updates:
       # faster-whisper 1.2.1 calls av.open(metadata_errors=...), removed in av 19.
       - dependency-name: av
         versions: [">=19"]
+      # faster-whisper 1.2.1 asks for tokenizers<1.
+      - dependency-name: tokenizers
+        versions: [">=1"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
