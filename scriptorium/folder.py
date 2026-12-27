@@ -31,7 +31,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import langs, subtitles
+from . import langs, subtitles, system
 from .tags import AUTO
 
 log = logging.getLogger(__name__)
@@ -453,9 +453,10 @@ class FolderLibrary:
         # A ledger on the container filesystem works perfectly until the
         # container is recreated, and then the whole library is listened to
         # again. That is a mount people forget, so name the file.
-        log.info("ledger: %s (%d file(s) already done) — keep it on a mount "
-                 "or the library is re-examined after every rebuild",
-                 self.ledger.path, len(self.ledger.entries))
+        log.info("ledger: %s (%d file(s) already done)%s",
+                 self.ledger.path, len(self.ledger.entries),
+                 " — keep it on a mount or the library is re-examined after "
+                 "every rebuild" if system.in_container() else "")
         ignored = ignored_stash_settings(self.cfg)
         if ignored:
             log.warning("ignoring %s: folder mode never talks to Stash",

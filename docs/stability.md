@@ -21,7 +21,8 @@ A minor version may add settings, fields and files.
 - **State:** a newer version reads the `ledger.json`, `fetched.json`,
   `written.json` and `history.jsonl` of every version since 0.11. Going back to an older version
   is not promised.
-- **Container paths:** `/models` and `/state`, and port 8088.
+- **Container paths:** `/models` and `/state`, and port 8088. These are the
+  image's; [without Docker](without-docker.md) the folders are your own.
 - **HTTP:** `/healthz` answers without a password. The fields of `/json` and
   `/history` [listed here](how-it-works.md#status-page) keep their names and
   meaning; new ones may appear.
@@ -34,4 +35,4 @@ A minor version may add settings, fields and files.
   itself (`/live`, `/poll`, `/pause`, `/resume`, `/retry`).
 - The wording of texts in `/json` and `/history`, and fields not in that list.
 - The default model, and speed or memory use.
-- The Python modules. Scriptorium is a container, not a library.
+- The Python modules. Scriptorium is a program, not a library.

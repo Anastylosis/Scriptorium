@@ -7,6 +7,9 @@ falsy words `0`, `false`, `no`, `off`, `n` (any case). Any other value stops the
 container at startup with an error naming the variable, rather than being read
 as off.
 
+The defaults below are the image's. [Without Docker](without-docker.md#defaults)
+a few differ: your own folders, and a status page only this computer can open.
+
 Test with `DRY_RUN=1` on two or three scenes before letting it loose.
 
 ## Running

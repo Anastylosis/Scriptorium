@@ -199,7 +199,8 @@ def _when(t):
     now = datetime.now().astimezone()
     if t.date() == now.date():
         return t.strftime("%H:%M")
-    return t.strftime("%-d %b %H:%M" if t.year == now.year else "%-d %b %Y")
+    # Not %-d, which Windows refuses.
+    return f"{t.day} " + t.strftime("%b %H:%M" if t.year == now.year else "%b %Y")
 
 
 def _found(history, query):
@@ -280,7 +281,7 @@ def _settings(cfg):
             f'<dt>{name}</dt><dd{" class=changed" if changed else ""}>{esc(value)}</dd>'
             for name, value, changed in rows)
         out.append(f'<h3>{heading}</h3><dl class="set">{items}</dl>')
-    return ('<p class="meta">Set as environment variables on the container. The '
+    return ('<p class="meta">Set as environment variables. The '
             'bright ones differ from their default.</p>' + "".join(out))
 
 

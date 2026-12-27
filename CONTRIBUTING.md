@@ -18,9 +18,12 @@ Pushing the tag runs [`.github/workflows/release.yml`](.github/workflows/release
   baked into every generated subtitle's provenance and shown on the status
   page. A tag that is not a version would not fail anything further on — it
   would publish an image tagged `0.8` whose subtitles all claim `0.0.0`.
+- **`native`** builds the package with that version, then installs it and
+  transcribes real speech on Linux, Windows and macOS. Nothing is published
+  if one of them fails.
 - **`docker`** builds, attests and publishes the image to `ghcr.io`.
-- **`notes`** publishes the GitHub release, with a changelog and the image
-  reference to pull.
+- **`notes`** publishes the GitHub release: how to install on each system, the
+  package with its checksum and attestation, the image reference and a changelog.
 
 Anything built without a release tag — dev images, a local `make image`, the
 test suite — reports `0.0.0`. That is deliberate: a dev image used to stamp

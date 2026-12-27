@@ -1,5 +1,11 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "scriptorium"
+# Not "scriptorium": that name on PyPI belongs to another project, and an
+# upgrade by name would fetch it.
+name = "anastylosis-scriptorium"
 # Not the source of truth, and deliberately never a real number: the
 # release build takes the version from the git tag (scriptorium/__init__.py).
 # Kept because [project] requires the field, pinned at 0.0.0 so it cannot
@@ -11,6 +17,24 @@ license = "GPL-3.0-only"
 # interpreter than the image ships (it offered numpy 2.5.1, which is
 # Python 3.12+, while the image was still on 3.11).
 requires-python = ">=3.12"
+readme = "README.md"
+dynamic = ["dependencies"]
+
+[project.urls]
+Homepage = "https://github.com/Anastylosis/Scriptorium"
+
+[project.scripts]
+scriptorium = "scriptorium.__main__:run"
+
+[tool.setuptools]
+packages = ["scriptorium"]
+
+[tool.setuptools.package-data]
+scriptorium = ["web/*"]
+
+[tool.setuptools.dynamic]
+# The exact versions the image has and the smoke tests ran.
+dependencies = { file = ["requirements.txt"] }
 
 [tool.ruff]
 line-length = 100

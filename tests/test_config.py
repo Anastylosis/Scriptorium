@@ -5,7 +5,7 @@ from scriptorium import config
 
 def test_empty_environment_yields_working_defaults():
     cfg = config.from_env({})
-    assert cfg.stash.url == "http://stash:9999"
+    assert cfg.stash.url == "http://localhost:9999"
     assert cfg.model.name == "large-v3-turbo"
     assert cfg.run.poll_seconds == 120
     assert cfg.tags.request == ["subs:en", "subs:es", "subs:auto"]
@@ -77,7 +77,7 @@ def test_empty_string_is_treated_as_unset():
     cfg = config.from_env({"STASH_API_KEY": "", "POLL_SECONDS": "", "STASH_URL": ""})
     assert cfg.stash.api_key == ""
     assert cfg.run.poll_seconds == 120
-    assert cfg.stash.url == "http://stash:9999"
+    assert cfg.stash.url == "http://localhost:9999"
 
 
 def test_trailing_slash_is_stripped_from_urls():

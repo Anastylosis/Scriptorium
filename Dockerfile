@@ -27,6 +27,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # OMP_NUM_THREADS: CTranslate2 oversubscribes otherwise; the worker sets cpu_threads itself.
 # HF_HOME lives under /models so tokenizer downloads survive container recreation.
 ENV SCRIPTORIUM_VERSION=${VERSION} \
+    SCRIPTORIUM_CONTAINER=1 \
     PYTHONUNBUFFERED=1 \
     OMP_NUM_THREADS=1 \
     HF_HUB_DISABLE_TELEMETRY=1 \

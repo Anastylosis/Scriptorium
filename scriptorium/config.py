@@ -10,7 +10,7 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from . import langs
+from . import langs, system
 
 
 class ConfigError(ValueError):
@@ -470,9 +470,10 @@ def _watch_langs(env):
 
 
 def _build(env) -> Config:
+    default = system.defaults()
     return Config(
         stash=StashCfg(
-            url=_url(env, "STASH_URL", "http://stash:9999"),
+            url=_url(env, "STASH_URL", default.stash_url),
             api_key=_get(env, "STASH_API_KEY", ""),
             path_from=_get(env, "PATH_FROM", "/data"),
             path_to=_get(env, "PATH_TO", "/data"),
@@ -485,16 +486,16 @@ def _build(env) -> Config:
             dirs=_list(env, "WATCH_DIRS", []),
             langs=_watch_langs(env),
             extensions=_extensions(env),
-            state_dir=_get(env, "STATE_DIR", "/state"),
+            state_dir=_get(env, "STATE_DIR", default.state_dir),
             min_age=_int(env, "WATCH_MIN_AGE", 60),
             retry_failed=_bool(env, "WATCH_RETRY_FAILED", False),
         ),
         model=ModelCfg(
             name=_get(env, "MODEL", "large-v3-turbo"),
-            directory=_get(env, "MODEL_DIR", "/models"),
+            directory=_get(env, "MODEL_DIR", default.model_dir),
             device=_get(env, "DEVICE", "cpu"),
             compute_type=_get(env, "COMPUTE_TYPE", "int8"),
-            threads=_at_least(env, "THREADS", 6, 0),
+            threads=_at_least(env, "THREADS", default.threads, 0),
             beam_size=_at_least(env, "BEAM_SIZE", 5, 1),
             translate_model=_translate_model(env),
             audio_stream=_audio_stream(env),
@@ -549,7 +550,7 @@ def _build(env) -> Config:
             update_check=_bool(env, "UPDATE_CHECK", True),
         ),
         server=ServerCfg(
-            host=_get(env, "HTTP_HOST", "0.0.0.0"),
+            host=_get(env, "HTTP_HOST", default.http_host),
             port=_int(env, "HTTP_PORT", 8088),
             password=_get(env, "HTTP_PASSWORD", ""),
         ),

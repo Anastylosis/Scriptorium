@@ -13,7 +13,8 @@ All three are the same worker underneath. *(Formerly stash-subs.)*
 
 ## What it needs
 
-- **Docker.** Images for `linux/amd64` and `linux/arm64`.
+- **Docker** (images for `linux/amd64` and `linux/arm64`), **or Python 3.12 or
+  newer** on Linux, Windows or an Apple Silicon Mac. See [Without Docker](docs/without-docker.md).
 - **A CPU.** There is no GPU path. Expect roughly 5–10× realtime on a modern
   x86 CPU — a 40-minute video in 4–8 minutes — using about 2 GB of RAM.
 - **About 1.6 GB of disk for the model**, downloaded once on first run
@@ -155,6 +156,7 @@ moandrop push --generated "Some Scene.mp4" "Some Scene.en.srt"
 
 ## Documentation
 
+- [Without Docker](docs/without-docker.md) — installing it on Linux, Windows or a Mac
 - [Folder mode](docs/folder-mode.md) — watching a mount, markers, the ledger
 - [Stash mode](docs/stash-mode.md) — setup, tags, language codes, existing captions
 - [Cove mode](docs/cove-mode.md) — the same tags in Cove, per-video rescans

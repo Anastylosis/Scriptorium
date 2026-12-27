@@ -42,10 +42,14 @@ jobs:
     needs: version
     uses: ./.github/workflows/smoke.yml
 
+  native:
+    needs: version
+    uses: ./.github/workflows/native.yml
+
   # The whole build/attest/scan pipeline is shared. Nothing about it was ever
   # specific to this project — it had simply been copied.
   docker:
-    needs: [version, ci, smoke]
+    needs: [version, ci, smoke, native]
     uses: Anastylosis/.github/.github/workflows/docker-publish.yml@v1
     permissions:
       contents: read
@@ -60,14 +64,15 @@ jobs:
       version-build-args: true
 
   # go-release.yml does not fit here: it runs `go test` and builds Go
-  # binaries, and this project ships an image rather than executables. The
-  # image *is* the artifact, so the release note points at it.
+  # binaries, and this project ships an image and a Python package.
   notes:
-    needs: docker
+    needs: [docker, native]
     name: Publish GitHub release
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -99,30 +104,68 @@ jobs:
           echo "repo=ghcr.io/${REPO,,}" >> "$GITHUB_OUTPUT"
           echo "tag=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: package
+          path: dist
+
+      - name: Checksum
+        id: package
+        run: |
+          cd dist
+          sha256sum *.whl > SHA256SUMS
+          echo "wheel=$(ls *.whl)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: dist/*.whl
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3.0.6
         with:
           generate_release_notes: true
+          files: |
+            dist/*.whl
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
           body: |
-            ## Changes
+            ## Which one do I need?
 
-            ${{ steps.changelog.outputs.changelog }}
+            | You have | Use |
+            |---|---|
+            | A NAS or server with Docker | the [image](#docker) |
+            | Windows 10 or 11 (64-bit), an Apple Silicon Mac, or Linux | the [package](#windows-mac-and-linux) |
+            | An Intel Mac | the [image](#docker), with Docker Desktop |
 
-            ## Image
+            ## Windows, Mac and Linux
+
+            Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then:
+
+            ```sh
+            uv tool install --python 3.12 https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.package.outputs.wheel }}
+            scriptorium "path/to/your/videos" --once
+            ```
+
+            The same command installs an update.
+            [Without Docker](https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/docs/without-docker.md) has the rest.
+
+            ## Docker
 
             ```sh
             docker pull ${{ steps.image.outputs.repo }}:${{ steps.image.outputs.tag }}
             ```
 
-            Or `:latest`. Note the published tag has no `v` prefix —
-            docker/metadata-action strips it from the git tag.
+            Or `:latest`. The image tag has no `v`. `linux/amd64` and `linux/arm64`.
 
-            `linux/amd64` and `linux/arm64`.
-
-            Verify the build provenance:
+            ## Check a download
 
             ```sh
+            gh attestation verify ${{ steps.package.outputs.wheel }} --owner ${{ github.repository_owner }}
             gh attestation verify \
               oci://${{ steps.image.outputs.repo }}:${{ steps.image.outputs.tag }} \
               --owner ${{ github.repository_owner }}
             ```
+
+            ## Changes
+
+            ${{ steps.changelog.outputs.changelog }}

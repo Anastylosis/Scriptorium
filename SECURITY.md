@@ -17,6 +17,9 @@ port. A redirect that leaves the host is reported as the HTTP 3xx it is, so a
 misconfigured URL fails rather than handing the key to whatever it redirects to
 (see [troubleshooting](docs/troubleshooting.md#http-301-from-stash-cove-or-the-llm-server)).
 
+[Without Docker](docs/without-docker.md#settings) they can also stand in the
+settings file, which `scriptorium --init` makes readable by you alone.
+
 If you keep them in a compose file, remember that file is readable by anyone who
 can read your compose directory. Docker's `env_file`, or a secret manager if
 you have one, keeps it out of the file you are most likely to paste into a
@@ -42,7 +45,8 @@ never leaves your network unless you point the LLM URL at something remote.
 
 The image turns off the telemetry of the libraries it contains:
 `ORT_DISABLE_TELEMETRY=1` for onnxruntime, which images before 0.13.1 left on,
-and `HF_HUB_DISABLE_TELEMETRY=1` for the model download.
+and `HF_HUB_DISABLE_TELEMETRY=1` for the model download. Without Docker,
+Scriptorium sets both itself unless you have set them.
 
 ## The status page
 

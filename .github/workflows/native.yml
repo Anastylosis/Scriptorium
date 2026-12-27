@@ -1,0 +1,89 @@
+name: Native
+
+# The package without Docker, on every system the release page offers it for:
+# the test suite, then real speech through the installed command.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    paths:
+      - pyproject.toml
+      - 'requirements*.txt'
+      - 'scriptorium/**'
+      - 'tests/**'
+      - scripts/smoke_native.py
+      - .github/workflows/native.yml
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build the package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      # Only a tag gives it a number; anything else stays 0.0.0.
+      - name: Version from the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          sed -i "s/^version = \"0\.0\.0\"$/version = \"${GITHUB_REF_NAME#v}\"/" pyproject.toml
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" pyproject.toml
+      - run: pip wheel --no-deps -w dist .
+      - name: Synthesise speech
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng
+          espeak-ng -v en-us -s 130 -w speech.wav \
+            "The quick brown fox jumps over the lazy dog. This is a test of the subtitle worker."
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: package
+          path: dist/*.whl
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: speech
+          path: speech.wav
+          if-no-files-found: error
+
+  native:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
+        python: ['3.12', '3.13']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          path: art
+      - run: pip install -r requirements-dev.txt art/package/*.whl
+      # Not from the checkout, or its scriptorium/ would hide the installed one.
+      - name: Transcribe real speech
+        run: |
+          mkdir run && cp scripts/smoke_native.py art/speech/speech.wav run/
+          cd run && scriptorium --version && python smoke_native.py speech.wav
+      - name: Test suite
+        if: always()
+        run: python -m pytest tests/ -q

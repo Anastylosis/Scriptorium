@@ -23,7 +23,8 @@ def _main(monkeypatch, tmp_path, dropped=True):
     seen = []
     cfg = config.from_env({"STATE_DIR": str(tmp_path), "UPDATE_CHECK": "0"})
     monkeypatch.setattr(main_mod, "install_stop_handlers", lambda: None)
-    monkeypatch.setattr(main_mod.config, "from_env", lambda: cfg)
+    monkeypatch.setattr(main_mod.config, "from_env", lambda env=None: cfg)
+    monkeypatch.setattr(main_mod.system, "prepare", lambda c: None)
     monkeypatch.setattr(main_mod.logsetup, "configure", lambda: None)
     monkeypatch.setattr(main_mod.privileges, "drop_privileges", lambda c: dropped)
 
@@ -31,7 +32,7 @@ def _main(monkeypatch, tmp_path, dropped=True):
         seen.append(history)
     monkeypatch.setattr(main_mod.status, "serve", serve)
     monkeypatch.setattr(main_mod, "Worker", Worker)
-    return main_mod.main(), seen
+    return main_mod.main([]), seen
 
 
 def test_a_failed_privilege_drop_stops_before_anything_runs(monkeypatch, tmp_path):

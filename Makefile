@@ -47,7 +47,7 @@ smoke: image ## Transcribe synthesised speech end to end with the tiny model.
 .PHONY: pins
 pins: image ## Verify requirements.txt still matches what the image installs.
 	@docker run --rm --entrypoint pip $(IMAGE) freeze | sort > /tmp/scriptorium-freeze
-	@grep -v '^#' requirements.txt | grep -v '^$$' | sort > /tmp/scriptorium-pins
+	@grep -v '^#' requirements.txt | grep -v '^$$' | grep -v 'sys_platform == "win32"' | sort > /tmp/scriptorium-pins
 	@diff -u /tmp/scriptorium-pins /tmp/scriptorium-freeze && echo "pins are exact"
 
 .PHONY: langs

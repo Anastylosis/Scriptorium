@@ -3,7 +3,8 @@
 A worker that finds videos asking for subtitles, transcribes them with
 faster-whisper, optionally translates through an LLM (Ollama or an
 OpenAI-compatible server), writes `.srt`/`.vtt` beside the video, and records
-the outcome. Docker only. Python 3.12. GPL-3.0-only.
+the outcome. A Docker image, or a package for Linux, Windows and Apple
+Silicon Macs. Python 3.12. GPL-3.0-only.
 
 `README.md` is the user entry point, `docs/` the reference; `PLAN.md`
 (untracked) holds working notes.
@@ -22,13 +23,16 @@ are warned about and ignored.
 Everything runs in a container; a checkout needs only Docker. `make check` is
 ruff + pytest, the gate CI applies; `make pins` checks `requirements.txt`
 against the image's `pip freeze`; `make smoke` runs real speech through the
-image; `make langs` regenerates `_langtable.py` (never hand-edit it).
+image; `scripts/smoke_native.py` does that for an installed package, on every
+system in `native.yml`; `make langs` regenerates `_langtable.py` (never hand-edit it).
 
 ## Layout
 
 ```
 __main__.py   entry point: logging, config, privileges, HTTP server, update check, worker
 __init__.py   version: the release tag via SCRIPTORIUM_VERSION, else 0.0.0
+system.py     what differs outside the container: default folders, bind address
+cli.py        command line and settings file of an ordinary install; the image has neither
 config.py     env -> frozen dataclasses, injectable so tests need no environ
 paths.py      PathMapper (Stash's path -> ours), stash_parent
 privileges.py PUID/PGID: drop root before anything is written
@@ -62,6 +66,21 @@ healthcheck.py  what the image's HEALTHCHECK runs
 contract in `library.py`'s docstring, and every scene is shaped like Stash's,
 so `produce()` has no per-mode branch. A cue is a plain `(start, end, text)`
 tuple; there is no Cue class.
+
+## Without Docker
+
+- The image sets `SCRIPTORIUM_CONTAINER=1`, and `system.defaults()` reads it
+  from the process, not from the mapping given to `from_env`: `settings.groups`
+  builds its defaults from an empty one, and would show the image's own as changed.
+- An empty `STATE_DIR=` in a compose file means unset, so the image's defaults
+  must stay in code, not only in the Dockerfile.
+- The distribution is `anastylosis-scriptorium`: `scriptorium` on PyPI is
+  another project, and an upgrade by name would install it.
+- Precedence is command line, environment, settings file. The source of videos
+  (`cli.SOURCES`) is one choice across them, or a folder on the command line
+  would clash with a `STASH_URL` in the file.
+- `requirements.txt` is the package's dependency list too. A line only another
+  system needs carries `; sys_platform == "win32"`, which `make pins` skips.
 
 ## Folder mode
 

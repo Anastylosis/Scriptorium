@@ -63,6 +63,10 @@ def configure(level="INFO", ring_size=200) -> RingHandler:
     # sys.stdout is None under a GUI subsystem; guard so a console handler
     # is never attached to nothing.
     if sys.stdout is not None:
+        # Windows gives a redirected log its old code page, and a title it
+        # cannot spell would lose the line.
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(errors="backslashreplace")
         console = logging.StreamHandler(sys.stdout)
         console.setFormatter(fmt)
         root.addHandler(console)

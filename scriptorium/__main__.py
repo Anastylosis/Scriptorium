@@ -2,7 +2,7 @@ import logging
 import signal
 import sys
 
-from . import __version__, config, logsetup, privileges, status, updates
+from . import __version__, cli, config, logsetup, privileges, status, system, updates
 from .history import History
 from .worker import Control, Worker
 
@@ -26,10 +26,12 @@ def main(argv=None):
     ring = logsetup.configure()
     install_stop_handlers()
     try:
-        cfg = config.from_env()
+        cfg = (config.from_env() if system.in_container()
+               else cli.load_config(sys.argv[1:] if argv is None else argv))
     except config.ConfigError as e:
         log.error("configuration error: %s", e)
         return 2
+    system.prepare(cfg)
     if not privileges.drop_privileges(cfg):
         return 2
 
@@ -69,5 +71,9 @@ def main(argv=None):
         return 0
 
 
-if __name__ == "__main__":
+def run():
     sys.exit(main())
+
+
+if __name__ == "__main__":
+    run()
