@@ -5,7 +5,7 @@ is also its release page. Releases before 1.0.0 are on the
 [releases page](https://github.com/Anastylosis/Scriptorium/releases), and
 [Upgrading](docs/upgrading.md) says what to check between versions.
 
-## Unreleased
+## v1.3.0 (2026-12-30)
 
 ### New
 
