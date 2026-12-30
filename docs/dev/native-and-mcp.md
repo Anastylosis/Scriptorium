@@ -21,8 +21,31 @@ them. Each line is there because the obvious alternative broke something.
 ## MCP server
 
 - It uses only what `docs/stability.md` promises: the worker may be older or
-  elsewhere. `test_only_promised_fields_are_used` holds it to that.
-- It adds, never removes. A per-video marker replaces the folder's, so
+  elsewhere. `test_only_promised_fields_are_used` holds it to that. The POST addresses
+  were promised after v1.2.0, but v1.2.0 answers them the same way, so pausing it works.
+  `/settings.json`, `/log`, and `key` and `retry` in `/history` it does not have:
+  `worker_too_old`, or a note.
+- Without `MCP_ALLOW` it looks, and adds a request for one video. Everything else is in
+  `mcp_changes.py`: a plan function, a preview kept under an id, and an apply that runs
+  the plan function again for the chosen entries and drops those whose shown fields
+  differ. A new field that matters to the person belongs in `Entry.shown`, or a change
+  of it goes unnoticed.
+- Entries of folder mode lean on each other (a folder without its own request takes the
+  one above), so `apply` repeats the plan until nothing more falls out.
+- A folder's own marker replaces the ones above it and `WATCH_LANGS`, so a request for a
+  folder writes those out too. If the worker does not say `WATCH_LANGS` (v1.2.0), the
+  folder is left out (`default_unknown`) instead of losing them. A request for one video
+  still goes through with a note, as v1.2.0 of the MCP server did.
+- Request files are deleted only by `_remove_requests`, which looks at each once more
+  through the folder's handle.
+- Stash reads `INCLUDES` on a path as words, any of which may match, so folders are
+  looked up with an anchored regular expression. Cove only has "includes". Both are
+  compared with the start of the path here again.
+- Stash answers `captions: null` for a video that has none. Only a missing field means that
+  the server cannot say.
+- `visible()` writes unseen characters as `[U+202E]` in every answer; `_same_name` takes
+  such a name back.
+- A per-video marker replaces the folder's, so
   `request_marker` writes out the languages in force before the new one.
 - Every blocking call runs in a thread that can be left behind; `_go(stop)` comes
   right before each write, so an abandoned call does not write later. `_leave` ends

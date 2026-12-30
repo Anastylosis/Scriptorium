@@ -33,7 +33,8 @@ For one project only, use the same folder inside the project, such as
 **Claude desktop, claude.ai and ChatGPT** take the folder as a zip
 (`cd llm/skills && zip -r scriptorium.zip scriptorium`), uploaded in their skills settings.
 They can't reach your worker from there. In Claude Desktop, use
-[`scriptorium mcp`](../docs/mcp.md) instead: it needs no shell.
+[`scriptorium mcp`](../docs/mcp.md) instead: it needs no shell, and `MCP_ALLOW` decides
+what it may do beyond looking and asking for one video.
 
 **A local model** (Ollama, llama.cpp, vLLM, LM Studio) needs a system prompt, the
 body of [`SKILL.md`](skills/scriptorium/SKILL.md) below the second `---`, and a tool:
@@ -46,4 +47,4 @@ and always require `--once`.
 ## What it asks first
 
 Changing the worker's settings, restarting it, redoing subtitles that exist, and
-asking for a whole library at once. The skill has the assistant explain and wait.
+asking for a whole library at once, taking requests back, and pausing the worker. The skill has the assistant explain and wait.

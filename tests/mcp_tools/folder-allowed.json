@@ -1,0 +1,608 @@
+[
+ {
+  "name": "worker_status",
+  "title": "Subtitle worker status",
+  "description": "What the subtitle worker is doing: running, paused or stopped, the video in hand and how far it is (position and duration in seconds), how many wait or are held back and why, whether the servers it uses answer, and where requests from here go.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Subtitle worker status",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "recent_results",
+  "title": "Recent subtitle results",
+  "description": "The last 1000 finished videos, newest first: which got subtitles, which failed, and why. Start with only_failed when something went wrong.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "limit": {
+     "default": 50,
+     "description": "most rows, up to 100",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "only_failed": {
+     "default": false,
+     "description": "leave out what went well",
+     "type": "boolean"
+    },
+    "search": {
+     "default": "",
+     "description": "words that must all be in it; empty for all",
+     "maxLength": 500,
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Recent subtitle results",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "worker_settings",
+  "title": "Subtitle worker settings",
+  "description": "The settings the worker runs with, such as its model and languages. Keys and passwords show only as set or not set. The person changes them where the worker is installed.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "changed_only": {
+     "default": false,
+     "description": "only those that differ from their default",
+     "type": "boolean"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Subtitle worker settings",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "worker_log",
+  "title": "Subtitle worker log",
+  "description": "The last lines of the worker's log, up to 200, oldest first. Look here when worker_status and recent_results do not explain a problem.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "search": {
+     "default": "",
+     "description": "words that must all be in it; empty for all",
+     "maxLength": 500,
+     "type": "string"
+    },
+    "limit": {
+     "default": 50,
+     "description": "most lines, up to 200",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer, for older lines",
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Subtitle worker log",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "find_videos",
+  "title": "Find videos",
+  "description": "Videos in the person's folders: which languages each asks for, whether by a request of its own, of its folder, or by the worker's default, and which subtitles lie beside it. Folders: films.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "folder": {
+     "default": "",
+     "description": "name of the folder; needed if there are several",
+     "type": "string"
+    },
+    "path": {
+     "default": "",
+     "description": "a folder inside it, relative to it; empty for all of it",
+     "type": "string"
+    },
+    "search": {
+     "default": "",
+     "description": "words that must all be in it; empty for all",
+     "maxLength": 500,
+     "type": "string"
+    },
+    "requested": {
+     "default": false,
+     "description": "only videos that somebody asked for",
+     "type": "boolean"
+    },
+    "lacks": {
+     "default": "",
+     "description": "a language code: only videos without subtitles in it",
+     "type": "string"
+    },
+    "limit": {
+     "default": 50,
+     "description": "most rows, up to 100",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer",
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Find videos",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "request_subtitles",
+  "title": "Ask for subtitles",
+  "description": "Asks the worker for subtitles for one video in the person's folders, besides the languages asked for already. It only adds an empty request file beside the video. Folders: films.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "description": "the video, relative to the folder",
+     "type": "string"
+    },
+    "language": {
+     "description": "language of the subtitles: a code such as en, pl or es, or auto for the language spoken",
+     "type": "string"
+    },
+    "folder": {
+     "default": "",
+     "description": "name of the folder; needed if there are several",
+     "type": "string"
+    }
+   },
+   "required": [
+    "path",
+    "language"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Ask for subtitles",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "request_preview",
+  "title": "Preview requests for many videos",
+  "description": "Shows what asking for subtitles for a whole folder, or for several videos, would do: how many videos, which languages each then asks for, and every request file. Changes nothing.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "language": {
+     "default": "",
+     "description": "language of the subtitles: a code such as en, pl or es, or auto for the language spoken",
+     "type": "string"
+    },
+    "folder": {
+     "default": "",
+     "description": "name of the folder; needed if there are several",
+     "type": "string"
+    },
+    "path": {
+     "default": "",
+     "description": "a folder inside it, relative to it; empty for all of it",
+     "type": "string"
+    },
+    "videos": {
+     "default": [],
+     "description": "instead of path: videos, relative to the folder",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 500,
+     "type": "array"
+    },
+    "preview_id": {
+     "default": "",
+     "description": "to see another part of a preview you have: its id, with show, limit and offset only",
+     "maxLength": 100,
+     "type": "string"
+    },
+    "show": {
+     "default": "changes",
+     "description": "which list to give: what would be changed, every video it is about, or what was left out and why",
+     "enum": [
+      "changes",
+      "videos",
+      "skipped"
+     ],
+     "type": "string"
+    },
+    "limit": {
+     "default": 50,
+     "description": "most rows, up to 100",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer",
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Preview requests for many videos",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "cancel_preview",
+  "title": "Preview taking requests back",
+  "description": "Shows what taking back requests for a folder and everything below it, or for several videos, would do: every request file that would go, and what each video then asks for. Subtitles that exist stay. Changes nothing.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "language": {
+     "default": "",
+     "description": "which language to take back, a code such as en or auto; empty for all of them",
+     "type": "string"
+    },
+    "folder": {
+     "default": "",
+     "description": "name of the folder; needed if there are several",
+     "type": "string"
+    },
+    "path": {
+     "default": "",
+     "description": "a folder inside it, relative to it; empty for all of it",
+     "type": "string"
+    },
+    "videos": {
+     "default": [],
+     "description": "instead of path: videos, relative to the folder",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 500,
+     "type": "array"
+    },
+    "preview_id": {
+     "default": "",
+     "description": "to see another part of a preview you have: its id, with show, limit and offset only",
+     "maxLength": 100,
+     "type": "string"
+    },
+    "show": {
+     "default": "changes",
+     "description": "which list to give: what would be changed, every video it is about, or what was left out and why",
+     "enum": [
+      "changes",
+      "videos",
+      "skipped"
+     ],
+     "type": "string"
+    },
+    "limit": {
+     "default": 50,
+     "description": "most rows, up to 100",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer",
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Preview taking requests back",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "retry_preview",
+  "title": "Preview trying failed videos again",
+  "description": "Shows which failed videos the worker would try again, and why each failed: all of them, those that match search, or those named by their key from recent_results. Changes nothing.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "search": {
+     "default": "",
+     "description": "words that must all be in it; empty for all",
+     "maxLength": 500,
+     "type": "string"
+    },
+    "keys": {
+     "default": [],
+     "description": "key of results in recent_results",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 1000,
+     "type": "array"
+    },
+    "preview_id": {
+     "default": "",
+     "description": "to see another part of a preview you have: its id, with show, limit and offset only",
+     "maxLength": 100,
+     "type": "string"
+    },
+    "show": {
+     "default": "changes",
+     "description": "which list to give: what would be tried again, or what was left out and why",
+     "enum": [
+      "changes",
+      "skipped"
+     ],
+     "type": "string"
+    },
+    "limit": {
+     "default": 50,
+     "description": "most rows, up to 100",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer",
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Preview trying failed videos again",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "request_many",
+  "title": "Ask for subtitles for many videos",
+  "description": "Makes the requests that a request_preview showed, once the person has agreed to it. It only adds requests; what is no longer as shown is left alone.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "preview_id": {
+     "description": "preview_id of the preview the person agreed to",
+     "maxLength": 100,
+     "type": "string"
+    },
+    "only": {
+     "anyOf": [
+      {
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "integer"
+         }
+        ]
+       },
+       "maxItems": 500,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ids of the changes to make; all of them if left out"
+    }
+   },
+   "required": [
+    "preview_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Ask for subtitles for many videos",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "cancel_requests",
+  "title": "Take requests back",
+  "description": "Takes back the requests that a cancel_preview showed, once the person has agreed to it. What is no longer as shown is left alone.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "preview_id": {
+     "description": "preview_id of the preview the person agreed to",
+     "maxLength": 100,
+     "type": "string"
+    },
+    "only": {
+     "anyOf": [
+      {
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "integer"
+         }
+        ]
+       },
+       "maxItems": 500,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ids of the changes to make; all of them if left out"
+    }
+   },
+   "required": [
+    "preview_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Take requests back",
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "idempotentHint": false,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "retry_videos",
+  "title": "Try failed videos again",
+  "description": "Has the worker try the failed videos of a retry_preview again, once the person has agreed to it.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "preview_id": {
+     "description": "preview_id of the preview the person agreed to",
+     "maxLength": 100,
+     "type": "string"
+    },
+    "only": {
+     "anyOf": [
+      {
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "integer"
+         }
+        ]
+       },
+       "maxItems": 500,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "default": null,
+     "description": "ids of the changes to make; all of them if left out"
+    }
+   },
+   "required": [
+    "preview_id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Try failed videos again",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": false,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "pause_worker",
+  "title": "Pause the subtitle worker",
+  "description": "Pauses the worker. The video in hand is finished first. Nothing else is made until it is resumed.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Pause the subtitle worker",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "resume_worker",
+  "title": "Resume the subtitle worker",
+  "description": "Lets a paused worker go on, at once.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Resume the subtitle worker",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "poll_now",
+  "title": "Look for requests now",
+  "description": "Has the worker look for new requests now instead of at its next poll. It does not wake a paused one.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Look for requests now",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ }
+]

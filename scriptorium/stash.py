@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import urllib.error
 import urllib.request
 
@@ -176,12 +177,44 @@ class Client:
             "tags { id name } } }", {"id": scene_id})
         return data.get("findScene")
 
+    def find_scenes(self, text="", folder="", tag_ids=(), page=1, per_page=500):
+        """(scenes, how many there are) by Stash's own search, by a file inside
+        `folder`, and by any of these tags."""
+        flt = {}
+        if folder:
+            # A regular expression: INCLUDES splits on spaces and knows no start.
+            flt["path"] = {"value": "^" + re.escape(folder), "modifier": "MATCHES_REGEX"}
+        if tag_ids:
+            flt["tags"] = {"value": list(tag_ids), "modifier": "INCLUDES", "depth": 0}
+        data = self.execute(
+            "query($s: SceneFilterType, $f: FindFilterType) { findScenes("
+            "scene_filter: $s, filter: $f) { count scenes { " + self._fields() + " } } }",
+            {"s": flt, "f": {"q": text, "page": page, "per_page": per_page,
+                             "sort": "id", "direction": "ASC"}})
+        return data["findScenes"]["scenes"], data["findScenes"]["count"]
+
+    def _fields(self):
+        return SCENE_FIELDS + (" " + CAPTION_FIELDS if self.supports_captions else "")
+
+    def scenes_by_id(self, ids):
+        """{id: scene or None}. Aliases, as the argument for a list of ids has
+        changed its name between releases."""
+        ids = [str(int(i)) for i in ids]
+        if not ids:
+            return {}
+        data = self.execute("query { " + " ".join(
+            f's{i}: findScene(id: "{i}") {{ {self._fields()} }}' for i in ids) + " }")
+        return {i: data.get(f"s{i}") for i in ids}
+
     def add_scene_tags(self, scene_id, tag_ids):
+        self.change_tags([scene_id], tag_ids, "ADD")
+
+    def change_tags(self, scene_ids, tag_ids, mode):
         # Merged on the server, so a tag added meanwhile is not clobbered.
         self.execute(
             "mutation($i: BulkSceneUpdateInput!) { bulkSceneUpdate(input: $i) { id } }",
-            {"i": {"ids": [scene_id],
-                   "tag_ids": {"ids": list(tag_ids), "mode": "ADD"}}})
+            {"i": {"ids": list(scene_ids),
+                   "tag_ids": {"ids": list(tag_ids), "mode": mode}}})
 
     def set_scene_tags(self, scene_id, tag_ids):
         self.execute(

@@ -5,6 +5,27 @@ is also its release page. Releases before 1.0.0 are on the
 [releases page](https://github.com/Anastylosis/Scriptorium/releases), and
 [Upgrading](docs/upgrading.md) says what to check between versions.
 
+## Unreleased
+
+### New
+
+- AI apps see everything the status page shows: the log, the settings (never a key or
+  password), 1000 results with a search, and why the worker stopped. They can also find
+  videos, with what each asks for and which subtitles it has: [For AI apps](docs/mcp.md).
+- They can show what asking for subtitles for a whole folder or many videos would do,
+  taking requests back, or trying failed videos again. With `MCP_ALLOW` in your
+  settings they can also do it, and pause and resume the worker. It is off until you
+  set it.
+- For scripts: `/settings.json` and `/log`, `key` and `retry` in `/history`, and up to
+  1000 results with `/history?limit=1000`. These and the addresses behind the
+  page's buttons are now [promised to stay](docs/stability.md).
+
+### Better
+
+- Asking for one more language for a single video, from an AI app, also keeps the
+  languages of `WATCH_LANGS` when the worker runs elsewhere, if that worker is this
+  version or newer.
+
 ## v1.2.0 (2026-12-27)
 
 ### New

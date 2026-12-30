@@ -159,7 +159,7 @@ moandrop push --generated "Some Scene.mp4" "Some Scene.en.srt"
 ## Documentation
 
 - [Without Docker](docs/without-docker.md) — installing it on Linux, Windows or a Mac
-- [For AI apps](docs/mcp.md) — asking the worker how it is doing, and for subtitles, from an AI app
+- [For AI apps](docs/mcp.md) — asking the worker how it is doing, and for subtitles, from an AI app, and letting it do more
 - [For LLM agents](llm/README.md) — a skill so Claude, Codex, Grok or a local model can work with it
 - [Folder mode](docs/folder-mode.md) — watching a mount, markers, the ledger
 - [Stash mode](docs/stash-mode.md) — setup, tags, language codes, existing captions

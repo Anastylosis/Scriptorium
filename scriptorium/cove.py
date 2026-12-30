@@ -86,6 +86,17 @@ class Client:
                                   "modifier": "includes"}}
         return self._all("/api/videos/find", crit, sort="path")
 
+    def find_videos(self, text="", folder="", tag_ids=(), page=1, per_page=PER_PAGE):
+        """(videos, how many there are) by Cove's own search, by part of a path,
+        and by any of these tags. No captions or tag names, as in any list."""
+        crit = {}
+        if folder:
+            crit["pathCriterion"] = {"value": folder, "modifier": "includes"}
+        if tag_ids:
+            crit["tagsCriterion"] = {"value": [int(t) for t in tag_ids],
+                                     "modifier": "includes"}
+        return self._page("/api/videos/find", crit, page, per_page, "path", text)
+
     def get_video(self, video_id):
         """One video in full, or None if it has gone. List results leave out
         captions and tag names; this has both."""
@@ -104,14 +115,18 @@ class Client:
         return self._bulk_tags(video_id, tag_ids, "remove")
 
     def _bulk_tags(self, video_id, tag_ids, mode):
+        return bool(self.change_tags([video_id], tag_ids, mode))
+
+    def change_tags(self, video_ids, tag_ids, mode):
+        """How many videos were there to change."""
         # Merged on the server, so a tag added meanwhile is not clobbered.
         # A missing video is {"updated": 0}, not a 404.
         out = self.request("POST", "/api/videos/bulk", {
-            "ids": [int(video_id)],
+            "ids": [int(v) for v in video_ids],
             "tagIds": [int(t) for t in tag_ids],
             "tagMode": mode,
         }) or {}
-        return bool(out.get("updated"))
+        return out.get("updated") or 0
 
     def rescan_video(self, video_id):
         """Attach new sidecars and drop removed ones. Runs as a job; the
@@ -169,9 +184,10 @@ class Client:
 
     # -- paging -----------------------------------------------------------
 
-    def _page(self, path, object_filter, page, per_page, sort):
+    def _page(self, path, object_filter, page, per_page, sort, text=""):
         body = {"findFilter": {"page": page, "perPage": per_page,
-                               "sort": sort, "direction": "asc"},
+                               "sort": sort, "direction": "asc",
+                               **({"q": text} if text else {})},
                 "objectFilter": object_filter}
         out = self.request("POST", path, body) or {}
         return out.get("items") or [], int(out.get("totalCount") or 0)

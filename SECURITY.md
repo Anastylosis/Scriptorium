@@ -54,7 +54,8 @@ The page on port 8088 is open to anyone who can reach it unless you set
 `HTTP_PASSWORD`. It shows scene titles, file paths, the settings (never a key
 or password, nor one inside a URL), the log and the history of finished scenes
 (also kept in `history.jsonl` in `STATE_DIR`). Its buttons can start a poll,
-pause the worker and queue a failed scene again.
+pause the worker and queue a failed scene again. `/settings.json`, `/log`, `/json` and
+`/history` give the same to programs.
 
 - `HTTP_PASSWORD` covers every page, the JSON and the buttons, using the
   browser's own login prompt; any user name will do. Only `/healthz`, which
@@ -77,6 +78,16 @@ pause the worker and queue a failed scene again.
   container's port must be reachable from the host to be published at all;
   restrict exposure with Docker's port mapping rather than by binding wider
   than you publish.
+
+## AI apps
+
+`scriptorium mcp` is a separate, optional part that an AI app starts on your computer; it
+opens no port. By itself it can look, and add a request for one video. `MCP_ALLOW` in
+your settings lets it do more, after a preview: see
+[For AI apps](docs/mcp.md#allowing-more). It never writes, changes or deletes a subtitle or
+video, and never gives out a key or password. What it reads, titles and paths included, goes
+to the company behind a cloud model. Titles and log lines are written by others and can
+hold text meant to mislead a model, so keep the app's approval prompts on.
 
 ## Filesystem
 

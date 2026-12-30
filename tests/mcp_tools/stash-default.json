@@ -1,0 +1,411 @@
+[
+ {
+  "name": "worker_status",
+  "title": "Subtitle worker status",
+  "description": "What the subtitle worker is doing: running, paused or stopped, the video in hand and how far it is (position and duration in seconds), how many wait or are held back and why, whether the servers it uses answer, and where requests from here go.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Subtitle worker status",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "recent_results",
+  "title": "Recent subtitle results",
+  "description": "The last 1000 finished videos, newest first: which got subtitles, which failed, and why. Start with only_failed when something went wrong.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "limit": {
+     "default": 50,
+     "description": "most rows, up to 100",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer",
+     "minimum": 0,
+     "type": "integer"
+    },
+    "only_failed": {
+     "default": false,
+     "description": "leave out what went well",
+     "type": "boolean"
+    },
+    "search": {
+     "default": "",
+     "description": "words that must all be in it; empty for all",
+     "maxLength": 500,
+     "type": "string"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Recent subtitle results",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "worker_settings",
+  "title": "Subtitle worker settings",
+  "description": "The settings the worker runs with, such as its model and languages. Keys and passwords show only as set or not set. The person changes them where the worker is installed.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "changed_only": {
+     "default": false,
+     "description": "only those that differ from their default",
+     "type": "boolean"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Subtitle worker settings",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "worker_log",
+  "title": "Subtitle worker log",
+  "description": "The last lines of the worker's log, up to 200, oldest first. Look here when worker_status and recent_results do not explain a problem.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "search": {
+     "default": "",
+     "description": "words that must all be in it; empty for all",
+     "maxLength": 500,
+     "type": "string"
+    },
+    "limit": {
+     "default": 50,
+     "description": "most lines, up to 200",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer, for older lines",
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Subtitle worker log",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "find_videos",
+  "title": "Find videos",
+  "description": "Videos in Stash by title or path, by folder, or those that wait for subtitles: their id, which languages each asks for, which subtitles it has, and whether the worker's last outcome was done or failed.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "search": {
+     "default": "",
+     "description": "words that must all be in it; empty for all",
+     "maxLength": 500,
+     "type": "string"
+    },
+    "folder": {
+     "default": "",
+     "description": "full path of a folder as Stash shows it: the videos in it and below",
+     "type": "string"
+    },
+    "requested": {
+     "default": false,
+     "description": "only videos that somebody asked for",
+     "type": "boolean"
+    },
+    "lacks": {
+     "default": "",
+     "description": "a language code: only videos without subtitles in it",
+     "type": "string"
+    },
+    "limit": {
+     "default": 50,
+     "description": "most rows, up to 100",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer",
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Find videos",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "request_subtitles",
+  "title": "Ask for subtitles",
+  "description": "Asks the worker for subtitles for one video in Stash. It only adds a request tag, such as subs:en, to the video.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      }
+     ],
+     "description": "the number in the video's address in Stash"
+    },
+    "language": {
+     "description": "language of the subtitles: a code such as en, pl or es, or auto for the language spoken",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "language"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Ask for subtitles",
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "request_preview",
+  "title": "Preview requests for many videos",
+  "description": "Shows what asking for subtitles for a whole folder, or for several videos, would do: how many videos, which languages each then asks for, and the tag it would get. Changes nothing.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "language": {
+     "default": "",
+     "description": "language of the subtitles: a code such as en, pl or es, or auto for the language spoken",
+     "type": "string"
+    },
+    "folder": {
+     "default": "",
+     "description": "full path of a folder as Stash shows it: the videos in it and below",
+     "type": "string"
+    },
+    "ids": {
+     "default": [],
+     "description": "instead of folder: the videos' numbers in Stash, as find_videos gives them",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "integer"
+       }
+      ]
+     },
+     "maxItems": 500,
+     "type": "array"
+    },
+    "preview_id": {
+     "default": "",
+     "description": "to see another part of a preview you have: its id, with show, limit and offset only",
+     "maxLength": 100,
+     "type": "string"
+    },
+    "show": {
+     "default": "changes",
+     "description": "which list to give: what would be changed, every video it is about, or what was left out and why",
+     "enum": [
+      "changes",
+      "videos",
+      "skipped"
+     ],
+     "type": "string"
+    },
+    "limit": {
+     "default": 50,
+     "description": "most rows, up to 100",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer",
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Preview requests for many videos",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "cancel_preview",
+  "title": "Preview taking requests back",
+  "description": "Shows what taking back requests that still wait would do, for a whole folder or for several videos: every request tag that would come off. Subtitles that exist and all other tags stay. Changes nothing.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "language": {
+     "default": "",
+     "description": "which language to take back, a code such as en or auto; empty for all of them",
+     "type": "string"
+    },
+    "folder": {
+     "default": "",
+     "description": "full path of a folder as Stash shows it: the videos in it and below",
+     "type": "string"
+    },
+    "ids": {
+     "default": [],
+     "description": "instead of folder: the videos' numbers in Stash, as find_videos gives them",
+     "items": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "integer"
+       }
+      ]
+     },
+     "maxItems": 500,
+     "type": "array"
+    },
+    "preview_id": {
+     "default": "",
+     "description": "to see another part of a preview you have: its id, with show, limit and offset only",
+     "maxLength": 100,
+     "type": "string"
+    },
+    "show": {
+     "default": "changes",
+     "description": "which list to give: what would be changed, every video it is about, or what was left out and why",
+     "enum": [
+      "changes",
+      "videos",
+      "skipped"
+     ],
+     "type": "string"
+    },
+    "limit": {
+     "default": 50,
+     "description": "most rows, up to 100",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer",
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Preview taking requests back",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "retry_preview",
+  "title": "Preview trying failed videos again",
+  "description": "Shows which failed videos the worker would try again, and why each failed: all of them, those that match search, or those named by their key from recent_results. Changes nothing.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "search": {
+     "default": "",
+     "description": "words that must all be in it; empty for all",
+     "maxLength": 500,
+     "type": "string"
+    },
+    "keys": {
+     "default": [],
+     "description": "key of results in recent_results",
+     "items": {
+      "type": "string"
+     },
+     "maxItems": 1000,
+     "type": "array"
+    },
+    "preview_id": {
+     "default": "",
+     "description": "to see another part of a preview you have: its id, with show, limit and offset only",
+     "maxLength": 100,
+     "type": "string"
+    },
+    "show": {
+     "default": "changes",
+     "description": "which list to give: what would be tried again, or what was left out and why",
+     "enum": [
+      "changes",
+      "skipped"
+     ],
+     "type": "string"
+    },
+    "limit": {
+     "default": 50,
+     "description": "most rows, up to 100",
+     "minimum": 1,
+     "type": "integer"
+    },
+    "offset": {
+     "default": 0,
+     "description": "next_offset of the last answer",
+     "minimum": 0,
+     "type": "integer"
+    }
+   },
+   "additionalProperties": false
+  },
+  "annotations": {
+   "title": "Preview trying failed videos again",
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "idempotentHint": true,
+   "openWorldHint": true
+  }
+ }
+]

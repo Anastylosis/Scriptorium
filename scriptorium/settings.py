@@ -64,7 +64,7 @@ ALIASES = {"OLLAMA_URL": "LLM_URL", "OLLAMA_MODEL": "LLM_MODEL",
 
 # Read by `scriptorium mcp` alone; the worker accepts and ignores them.
 MCP = ("MCP_WORKER_URL", "MCP_WORKER_PASSWORD", "MCP_FOLDERS",
-       "MCP_DISABLED_TOOLS")
+       "MCP_DISABLED_TOOLS", "MCP_ALLOW")
 
 _UNUSED = {"stash": {"Cove", "Folders"}, "cove": {"Stash", "Folders"},
            "folder": {"Stash", "Cove", "Paths and tags"}}

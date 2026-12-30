@@ -60,6 +60,7 @@ moansubs.py   optional lookup of a ready-made subtitle before transcribing
 history.py    per-scene outcomes in STATE_DIR, served at /history
 updates.py    newer-release check against GitHub; off on 0.0.0 builds
 mcp_server.py `scriptorium mcp`: a client of a worker that may be elsewhere; needs the mcp extra
+mcp_changes.py what it does only from a preview or when MCP_ALLOW names it
 healthcheck.py  what the image's HEALTHCHECK runs
 ```
 
@@ -80,7 +81,7 @@ here, when you learn another.
 | `stash.py`, `cove.py`, `library.py`, `captions.py`, `paths.py`, `tags.py`, `moansubs.py` | [docs/dev/libraries.md](docs/dev/libraries.md) |
 | `worker.py`, `outcomes.py`, `status.py`, `history.py`, retries, start-up and stopping | [docs/dev/worker.md](docs/dev/worker.md) |
 | `asr.py`, `audio.py`, `translate.py`, `subtitles.py`, `langs.py` | [docs/dev/subtitles.md](docs/dev/subtitles.md) |
-| `cli.py`, `system.py`, packaging, `mcp_server.py` | [docs/dev/native-and-mcp.md](docs/dev/native-and-mcp.md) |
+| `cli.py`, `system.py`, packaging, `mcp_server.py`, `mcp_changes.py` | [docs/dev/native-and-mcp.md](docs/dev/native-and-mcp.md) |
 
 ## Always
 

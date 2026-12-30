@@ -14,122 +14,13 @@ from pathlib import Path
 
 import pytest
 from mcp import Client, StdioServerParameters
+from mcp_fakes import SECRET, call, drive, entry, load, state, tree
 
 from scriptorium import cli, config, folder, mcp_server, settings, status
 from scriptorium.history import History
 from scriptorium.outcomes import Scene, Target
 
 ROOT = Path(__file__).parent.parent
-SECRET = "marker-secret-7f3a"
-
-
-# -- fakes ------------------------------------------------------------------
-
-class Web(ThreadingHTTPServer):
-    """Answers from `routes`: path -> value, bytes, HTTP status or function."""
-
-    daemon_threads = True
-
-    def __init__(self, routes):
-        self.routes, self.seen = routes, []
-        web = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def _do(self):
-                size = int(self.headers.get("Content-Length") or 0)
-                body = self.rfile.read(size).decode()
-                path = self.path.split("?")[0]
-                web.seen.append((self.command, path, body, dict(self.headers)))
-                answer = web.routes.get(path, 404)
-                if callable(answer):
-                    answer = answer(json.loads(body) if body else None)
-                code = answer if type(answer) is int else 200
-                raw = (answer if isinstance(answer, bytes)
-                       else json.dumps(answer).encode())
-                try:
-                    self.send_response(code)
-                    self.send_header("Content-Length", str(len(raw)))
-                    self.end_headers()
-                    self.wfile.write(raw)
-                except OSError:
-                    pass
-
-            do_GET = do_POST = _do
-
-            def log_message(self, *args):
-                pass
-
-        super().__init__(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server_port}"
-        threading.Thread(target=self.serve_forever, args=(0.02,), daemon=True).start()
-
-
-@pytest.fixture
-def web():
-    made = []
-
-    def make(routes):
-        made.append(Web(routes))
-        return made[-1]
-    yield make
-    for w in made:
-        w.shutdown()
-        w.server_close()
-
-
-def state(library="folder", **more):
-    return {"status": "idle", "paused": False, "library": library,
-            "version": "1.2.0", "started": 1.7e9, "next_poll": 1.7e9 + 60,
-            "queue": 0, "upcoming": [], "held_count": 0, "held": [],
-            "request_tags": [], "health": {}, "update": None, "scene": None} | more
-
-
-def entry(n, ok=True, **more):
-    return {"at": "2026-01-01T10:00:00+0000", "id": str(n), "title": f"clip {n}",
-            "path": f"/media/clip{n}.mkv", "ok": ok, "summary": "en: made",
-            "library": "folder", "asked": []} | more
-
-
-def load(tmp_path, **env):
-    return mcp_server.load(env=env, path=tmp_path / "none.env")
-
-
-def drive(settings, *calls):
-    """Results of calls [(tool, arguments)], in order."""
-    async def go():
-        async with Client(mcp_server.new_server(settings)) as c:
-            return [await c.call_tool(name, args) for name, args in calls]
-    return asyncio.run(go())
-
-
-def call(settings, name, **args):
-    r = drive(settings, (name, args))[0]
-    data = r.structured_content
-    assert json.loads(r.content[0].text) == data
-    assert r.is_error == ("error" in data)
-    return data["error"] if r.is_error else data
-
-
-def tree(root):
-    return {str(p.relative_to(root)): (p.read_bytes() if p.is_file() else None)
-            for p in Path(root).rglob("*")}
-
-
-@pytest.fixture
-def films(tmp_path):
-    root = tmp_path / "films"
-    (root / "noir").mkdir(parents=True)
-    (root / "noir" / "clip.mkv").write_bytes(b"video")
-    return root
-
-
-@pytest.fixture
-def folder_settings(films, tmp_path, web):
-    def make(worker=None, **env):
-        w = web(worker or {"/json": state()})
-        s = load(tmp_path, MCP_WORKER_URL=w.url, MCP_FOLDERS=f"films={films}", **env)
-        return s, w
-    return make
 
 
 # -- settings ---------------------------------------------------------------
@@ -178,6 +69,7 @@ def test_where_a_local_page_listens(tmp_path, host, url):
     ({"MCP_FOLDERS": f"a={ROOT}", "STASH_URL": "http://stash.test"}, "folder mode"),
     ({"MCP_FOLDERS": f"a={ROOT}", "COVE_URL": "http://cove.test"}, "folder mode"),
     ({"MCP_DISABLED_TOOLS": "delete_all"}, "no tool"),
+    ({"MCP_ALLOW": "bulk,all"}, "no group 'all', only bulk, control"),
 ])
 def test_settings_that_cannot_work_are_refused(tmp_path, env, why):
     with pytest.raises(config.ConfigError, match=why):
@@ -200,33 +92,41 @@ def list_tools(s):
 ])
 def test_the_tools_and_what_they_say_of_themselves(tmp_path, env, args):
     tools = {t.name: t for t in list_tools(load(tmp_path, **env))}
-    assert tuple(tools) == mcp_server.TOOLS
+    assert tuple(sorted(tools)) == tuple(sorted(mcp_server.TOOLS))
     for name, t in tools.items():
         a = t.annotations
         assert a.read_only_hint == (name != "request_subtitles")
-        assert (a.destructive_hint, a.open_world_hint) == (False, True)
+        assert (a.destructive_hint, a.idempotent_hint, a.open_world_hint) == (
+            False, True, True)
         assert t.input_schema["additionalProperties"] is False
     assert set(tools["request_subtitles"].input_schema["properties"]) == args
 
 
 def test_without_a_library_nothing_can_be_asked_for(tmp_path):
     assert [t.name for t in list_tools(load(tmp_path))] == [
-        "worker_status", "recent_results"]
+        "worker_status", "recent_results", "worker_settings", "worker_log",
+        "retry_preview"]
 
 
 def test_disabled_tools_are_gone(tmp_path):
     s = load(tmp_path, STASH_URL="http://stash.test",
              MCP_DISABLED_TOOLS="request_subtitles, recent_results")
-    assert [t.name for t in list_tools(s)] == ["worker_status"]
+    assert {t.name for t in list_tools(s)} == set(mcp_server.TOOLS) - {
+        "request_subtitles", "recent_results"}
     assert call(s, "request_subtitles", id=1, language="en")["code"] == "unknown_tool"
 
 
 def test_the_docs_list_the_same_tools():
     text = (ROOT / "docs" / "mcp.md").read_text(encoding="utf-8")
-    assert tuple(re.findall(r"^\| `([a-z_]+)` \|", text.split("## Setup")[0],
+    assert tuple(re.findall(r"^\| `([a-z_]+)` \|", text.split("## Allowing more")[0],
                             re.MULTILINE)) == mcp_server.TOOLS
-    code = (ROOT / "scriptorium" / "mcp_server.py").read_text(encoding="utf-8")
-    codes = set(re.findall(r'(?:Failure|_error)\(\s*"(\w+)"', code))
+    allowing = text.split("## Allowing more")[1].split("\n## ")[0]
+    assert re.findall(r"^\| `(\w+)` \| `(\w+)` \|.*\|( yes)? \|$", allowing, re.MULTILINE) == [
+        (g, t, " yes" if t in mcp_server.NEEDS else "")
+        for g, tools in mcp_server.GROUPS.items() for t in tools]
+    codes = {c for n in ("mcp_server.py", "mcp_changes.py") for c in re.findall(
+        r'(?:Failure|_error)\(\s*"(\w+)"',
+        (ROOT / "scriptorium" / n).read_text(encoding="utf-8"))}
     listed = text.split("## Errors")[1]
     assert {c for c in codes if f"`{c}`" not in listed} == set()
     for name in settings.MCP:
@@ -245,7 +145,18 @@ def test_only_promised_fields_are_used():
     assert {"status", "queue", "scene", "position", "health"} <= used <= promised
     assert set(mcp_server.SCENE_FIELDS + mcp_server.HELD_FIELDS) <= promised
     line = text.split("/history` returns")[1].split("\n\n")[0]
-    assert set(mcp_server.RESULT_FIELDS) <= set(re.findall(r"`(\w+)`", line))
+    assert {*mcp_server.RESULT_FIELDS, "key", "retry"} <= set(re.findall(r"`(\w+)`", line))
+    more = text.split("`/settings.json`")[1].split("\n\n")[0]
+    assert {*mcp_server.SETTING_FIELDS, "settings", "lines"} <= set(
+        re.findall(r"`(\w+)`", more))
+    # Every address either file asks for.
+    stable = (ROOT / "docs" / "stability.md").read_text(encoding="utf-8")
+    promises = stable.split("## Not promised")[0]
+    source = code + (ROOT / "scriptorium" / "mcp_changes.py").read_text(encoding="utf-8")
+    paths = set(re.findall(r'settings, f?"(/[\w.]+)', source))
+    assert paths == {"/json", "/history", "/settings.json", "/log", "/retry", "/pause",
+                     "/resume", "/poll"}
+    assert {p for p in paths if f"`{p}`" not in promises} == set()
 
 
 def test_a_real_status_page_answers_them(tmp_path):
@@ -626,78 +537,6 @@ def test_several_folders_must_be_named_and_may_be_offline(films, tmp_path):
 
 # -- requests in Stash and Cove ---------------------------------------------
 
-class FakeLibrary:
-    """Stash and Cove with one video, 5, and its tags."""
-
-    def __init__(self, tags=(), on=(), error=None):
-        self.tags = {str(i): n for i, n in enumerate(tags, 1)}
-        self.on, self.error, self.writes = set(on), error, []
-
-    def _named(self, ids):
-        return [{"id": i, "name": self.tags[i]} for i in sorted(ids)]
-
-    def stash(self, body):
-        if self.error:
-            return {"errors": [self.error]}
-        q, v = body["query"], body["variables"]
-        if "tagCreate" in q:
-            self.writes.append(v["i"])
-            new = str(len(self.tags) + 1)
-            self.tags[new] = v["i"]["name"]
-            return {"data": {"tagCreate": {"id": new, "name": v["i"]["name"]}}}
-        if "bulkSceneUpdate" in q:
-            self.writes.append(v["i"])
-            assert v["i"]["ids"] == ["5"] and v["i"]["tag_ids"]["mode"] == "ADD"
-            self.on |= set(v["i"]["tag_ids"]["ids"])
-            return {"data": {"bulkSceneUpdate": [{"id": "5"}]}}
-        if "findScene(" in q:
-            scene = {"id": "5", "title": "", "files": [{"path": "/data/clip.mkv"}],
-                     "tags": self._named(self.on)} if v["id"] == "5" else None
-            return {"data": {"findScene": scene}}
-        assert q.startswith("query")
-        return {"data": {"findTags": {"tags": self._named(self.tags)}}}
-
-    def cove(self):
-        def tags_find(body):
-            items = [{"id": int(i), "name": n} for i, n in self.tags.items()]
-            return {"items": items, "totalCount": len(items)}
-
-        def create(body):
-            self.writes.append(body)
-            new = str(len(self.tags) + 1)
-            self.tags[new] = body["name"]
-            return {"id": int(new)}
-
-        def bulk(body):
-            self.writes.append(body)
-            assert (body["ids"], body["tagMode"]) == ([5], "add")
-            self.on |= {str(i) for i in body["tagIds"]}
-            return {"updated": 1}
-
-        def video(body):
-            return {"id": 5, "title": None, "primaryFileId": 1,
-                    "files": [{"id": 1, "path": "/data/clip.mkv"}],
-                    "tags": [{"id": int(t["id"]), "name": t["name"]}
-                             for t in self._named(self.on)]}
-        return {"/api/videos/5": self.error or video, "/api/tags/find": tags_find,
-                "/api/tags": create, "/api/videos/bulk": bulk}
-
-
-@pytest.fixture(params=["stash", "cove"])
-def library(request, tmp_path, web):
-    def make(worker=None, error=None, env=None, **kw):
-        kind = request.param
-        lib = FakeLibrary(error=error, **kw)
-        w = web(({"/graphql": lib.stash} if kind == "stash" else lib.cove())
-                | {"/json": state(**{"library": kind} | (worker or {}))})
-        s = load(tmp_path, MCP_WORKER_URL=w.url, **{
-            f"{kind.upper()}_URL": w.url,
-            "STASH_API_KEY" if kind == "stash" else "COVE_API_TOKEN": SECRET},
-            **(env or {}))
-        return s, lib, w
-    return make
-
-
 def names_on(lib):
     return sorted(lib.tags[i] for i in lib.on)
 
@@ -1020,7 +859,7 @@ def test_over_stdio(tmp_path, web, films):
     async def go():
         params = StdioServerParameters(command=argv[0], args=argv[1:], env=env, cwd=ROOT)
         async with Client(params) as c:
-            assert [t.name for t in (await c.list_tools()).tools] == list(mcp_server.TOOLS)
+            assert {t.name for t in (await c.list_tools()).tools} == set(mcp_server.TOOLS)
             r = await c.call_tool("request_subtitles",
                                   {"path": "noir/clip.mkv", "language": "en"})
             assert not r.is_error

@@ -29,11 +29,20 @@ def test_flags_exist():
 
 
 def test_settings_exist():
-    documented = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
+    documented = "".join((ROOT / "docs" / name).read_text(encoding="utf-8")
+                         for name in ("configuration.md", "mcp.md"))
     used = {s for p in FILES for s in re.findall(r"\b[A-Z]{3,}(?:_[A-Z]+)*\b", code(p))}
-    used -= {"SKILL", "HOST"}
+    used -= {"SKILL", "HOST", "POST"}
     assert "HTTP_PORT" in used
     assert [s for s in sorted(used) if f"`{s}`" not in documented] == []
+
+
+def test_tools_exist():
+    from scriptorium import mcp_server
+    tools = {*mcp_server.TOOLS, *(t for g in mcp_server.GROUPS.values() for t in g)}
+    used = set(re.findall(r"`([a-z]+_[a-z_]+)`", SKILL.read_text(encoding="utf-8")))
+    used -= {"preview_id", "by_hand", "worker_too_old"}
+    assert {"find_videos", "request_many"} <= used <= tools
 
 
 def test_pages_exist():
