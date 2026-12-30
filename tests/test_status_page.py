@@ -499,7 +499,8 @@ def basic(password):
 
 
 PRIVATE = ["/", "/status", "/live", "/json", "/history", "/settings",
-           "/live/settings", "/app.js", "/nope"]
+           "/live/settings", "/app.js", "/nope", "/settings.json", "/log",
+           "/history?limit=1000"]
 
 
 @pytest.mark.parametrize("path", PRIVATE)

@@ -11,7 +11,8 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from . import __version__, page
+from . import __version__, page, settings
+from .history import KEEP, SHOWN
 from .logsetup import redact
 
 MAX_FORM = 4096
@@ -121,6 +122,23 @@ class _Timed(io.RawIOBase):
             self._sock.settimeout(self._seconds)     # for the answer
 
 
+def _history(history, query, dry_run):
+    """The latest entries, each with the key that /retry takes, and whether it
+    would: "possible", "asked" already, or null."""
+    if not history:
+        return []
+    limit = query.get("limit", "")
+    limit = int(limit) if limit.isascii() and limit.isdigit() and len(limit) < 9 else SHOWN
+    can = {"retry": "possible", "asked": "asked"}
+    return [{**entry, "key": key, "retry": None if dry_run else can.get(state)}
+            for entry, key, state in history.search()[:min(limit, KEEP)]]
+
+
+def _settings(cfg):
+    return [{"group": group, "name": name, "value": value, "changed": changed}
+            for group, rows in settings.groups(cfg) for name, value, changed in rows]
+
+
 def make_handler(store, ring, control, history=None, cfg=None):
     password = cfg.server.password if cfg else ""
 
@@ -214,8 +232,12 @@ def make_handler(store, ring, control, history=None, cfg=None):
                 snap["paused"] = control.paused
                 self._send(200, _bytes(snap), _JSON)
             elif path == "/history":
-                entries = history.recent() if history else []
-                self._send(200, _bytes(entries), _JSON)
+                self._send(200, _bytes(_history(
+                    history, query, cfg and cfg.run.dry_run)), _JSON)
+            elif path == "/settings.json" and cfg:
+                self._send(200, _bytes({"settings": _settings(cfg)}), _JSON)
+            elif path == "/log":
+                self._send(200, _bytes({"lines": ring.lines()}), _JSON)
             else:
                 self.send_error(404)
 

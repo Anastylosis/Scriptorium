@@ -226,6 +226,8 @@ without a password. Times are seconds since 1970, and lengths are in seconds.
 | `library` | `stash`, `cove` or `folder` |
 | `status` | `starting`, `idle`, `working`, `paused` or `error` |
 | `paused` | Whether it is paused, or will be after the current scene |
+| `stage` | What it is doing with the scene, or why it is in `error` |
+| `poll_note` | What came of the last button or retry, until the next poll |
 | `started`, `next_poll` | When it started; when it looks for work again, `null` while working |
 | `queue`, `upcoming` | How many scenes are waiting, and the first 50: `id`, `title`, `targets` |
 | `held_count`, `held` | How many are held back, and the first 50: `id`, `title`, `why`, `tries`, `budget`, `due` |
@@ -244,11 +246,26 @@ Anything else in the answer belongs to the page.
 `http://<host>:8088/history` returns the last 100 finished scenes as JSON,
 newest first, each with `at`, `id`, `title`, `path`, `ok`, `summary`, `library`
 and `asked` (the request tags). `at` is a local time as text, and the wording of
-`summary` may change. They
+`summary` may change. After v1.2.0 each also has `key`, which `/retry` takes, and
+`retry`: `possible`, `asked` when it is waiting to be tried again, or `null`; and
+`/history?limit=1000` gives up to 1000. They
 are also appended to `history.jsonl` in `STATE_DIR` (trimmed to 1000 lines at
 startup), so they survive a restart. Where that directory does not exist or
 is not writable, as is common in Stash mode, the history is kept in memory
 only and the startup log says so. Nothing is recorded in `DRY_RUN`.
+
+After v1.2.0 there is also `/settings.json`, whose `settings` lists what the
+Settings page shows, each with `group`, `name`, `value` and `changed` (from its
+default); keys and passwords are "set" or "not set". `/log` has the log's `lines`.
+
+The buttons are `POST` requests to `/poll`, `/pause`, `/resume` and `/retry`, the last
+with a form field `key` from `/history`. With `Accept: application/json` they answer
+`{"ok": true, "note": "..."}`. `/retry` answers HTTP 409 when there is nothing to try
+again.
+
+```sh
+curl -X POST -H "Accept: application/json" http://nas:8088/pause
+```
 
 Nothing to install — it's the Python standard library, running in a thread
 alongside the worker. It comes up before the model download, so you can watch

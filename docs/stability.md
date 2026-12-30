@@ -25,16 +25,17 @@ A minor version may add settings, fields and files.
   image's; [without Docker](without-docker.md) the folders are your own.
 - **AI apps:** the tools of `scriptorium mcp`, their arguments and error codes, and the
   `MCP_` settings, as [listed](mcp.md). New ones may appear.
-- **HTTP:** `/healthz` answers without a password. The fields of `/json` and
-  `/history` [listed here](how-it-works.md#status-page) keep their names and
-  meaning; new ones may appear.
+- **HTTP:** `/healthz` answers without a password. The fields of `/json`,
+  `/history`, `/settings.json` and `/log` [listed here](how-it-works.md#status-page)
+  keep their names and meaning; new ones may appear. So do the requests behind the
+  buttons, `POST` to `/poll`, `/pause`, `/resume` and `/retry`.
 
 ## Not promised
 
 - The words of a transcript or translation. A new model or library version can
   change them; existing subtitles are not redone for it.
 - The log's wording, and the look of the status page and the addresses it uses
-  itself (`/live`, `/poll`, `/pause`, `/resume`, `/retry`).
-- The wording of texts in `/json` and `/history`, and fields not in that list.
+  itself (`/live`, `/live/settings`).
+- The wording of texts in these answers, and fields not in that list.
 - The default model, and speed or memory use.
 - The Python modules. Scriptorium is a program, not a library.
