@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/Anastylosis/Scriptorium/actions/workflows/ci.yml/badge.svg)](https://github.com/Anastylosis/Scriptorium/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/Anastylosis/Scriptorium/branch/master/graph/badge.svg)](https://codecov.io/gh/Anastylosis/Scriptorium)
+[![Release](https://img.shields.io/github/v/release/Anastylosis/Scriptorium)](https://github.com/Anastylosis/Scriptorium/releases/latest)
+[![License](https://img.shields.io/github/license/Anastylosis/Scriptorium)](LICENSE)
 
 Subtitles for a video library you host yourself. faster-whisper transcribes,
 Ollama translates if you want a language the audio is not in, and the subtitle
@@ -13,7 +15,7 @@ All three are the same worker underneath. *(Formerly stash-subs.)*
 
 **AI-written.** I direct and test it; I'm not a Python developer.
 
-## What it needs
+## Requirements
 
 - **Docker** (images for `linux/amd64` and `linux/arm64`), **or Python 3.12 or
   newer** on Linux, Windows or an Apple Silicon Mac. See [Without Docker](docs/without-docker.md).
@@ -24,7 +26,15 @@ All three are the same worker underneath. *(Formerly stash-subs.)*
 - **Optionally, Ollama** — only for target languages other than English or
   the one being spoken. See [Translating](#translating-into-other-languages).
 
-## Try it
+## Install
+
+- **Docker**: nothing to install; the commands below pull
+  `ghcr.io/anastylosis/scriptorium`.
+- **Without Docker**: `uv tool install --python 3.12 anastylosis-scriptorium`, then
+  see [Without Docker](docs/without-docker.md). The name `scriptorium` on PyPI is
+  another project.
+
+## Quick start
 
 Point it at a folder of videos and watch `http://localhost:8088` while it goes:
 
@@ -158,6 +168,11 @@ moandrop push --generated "Some Scene.mp4" "Some Scene.en.srt"
 
 → [More on sharing](docs/generated-subtitles.md#sharing-what-you-make)
 
+## With an AI app
+
+`scriptorium mcp` lets an AI app such as Claude Desktop ask your worker how it is doing,
+and ask it for subtitles. → [For AI apps](docs/mcp.md)
+
 ## Documentation
 
 - [Without Docker](docs/without-docker.md) — installing it on Linux, Windows or a Mac
@@ -180,4 +195,4 @@ moandrop push --generated "Some Scene.mp4" "Some Scene.en.srt"
 
 Copyright (C) 2026 Wasylq
 
-[GPL-3.0-only](LICENSE).
+Licensed under [GPL-3.0-only](LICENSE).
