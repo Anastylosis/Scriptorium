@@ -5,6 +5,14 @@ is also its release page. Releases before 1.0.0 are on the
 [releases page](https://github.com/Anastylosis/Scriptorium/releases), and
 [Upgrading](docs/upgrading.md) says what to check between versions.
 
+## Unreleased
+
+### Better
+
+- The log warns at startup when the status page has no password and other computers may
+  reach it. It shows video titles and file paths. The compose examples now say how to set
+  `HTTP_PASSWORD` or keep the page to one computer. Nothing changes in an existing setup.
+
 ## v1.3.0 (2026-12-30)
 
 ### New

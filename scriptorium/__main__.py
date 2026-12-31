@@ -66,6 +66,13 @@ def main(argv=None):
                   cfg.server.host, cfg.server.port, e)
         return 2
     log.info("status page on http://%s:%d", cfg.server.host, cfg.server.port)
+    if status.unprotected(cfg.server):
+        log.warning(
+            "WARNING: the status page has no password. Anyone who can reach port %d can see "
+            "video titles, file paths, the settings and the log, and use its buttons. "
+            "Set HTTP_PASSWORD, or %s.", cfg.server.port,
+            f"publish the port to this computer only (127.0.0.1:8088:{cfg.server.port})"
+            if system.in_container() else "HTTP_HOST=127.0.0.1")
 
     # A daemon thread: it never delays the model pull or the queue.
     updates.Checker(store, __version__, cfg.run.update_check).start()

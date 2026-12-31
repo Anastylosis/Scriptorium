@@ -27,7 +27,7 @@ All three are the same worker underneath. *(Formerly stash-subs.)*
 Point it at a folder of videos and watch `http://localhost:8088` while it goes:
 
 ```sh
-docker run --rm -p 8088:8088 \
+docker run --rm -p 127.0.0.1:8088:8088 \
   -v /path/to/your/videos:/media \
   -v scriptorium-models:/models \
   -v scriptorium-state:/state \

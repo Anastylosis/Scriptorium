@@ -3,6 +3,7 @@
 import base64
 import hmac
 import io
+import ipaddress
 import json
 import socket
 import threading
@@ -324,6 +325,17 @@ class Server(ThreadingHTTPServer):
             super().process_request_thread(request, client_address)
         finally:
             self._free.release()
+
+
+def unprotected(server) -> bool:
+    """Whether other computers may open the page without a password. How a
+    container's port is published cannot be seen from inside it."""
+    if server.password:
+        return False
+    try:
+        return not ipaddress.ip_address(server.host).is_loopback
+    except ValueError:
+        return server.host.lower() != "localhost"
 
 
 def serve(store, ring, control, host, port, history=None, cfg=None):

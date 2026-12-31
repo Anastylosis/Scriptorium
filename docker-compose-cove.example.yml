@@ -9,8 +9,11 @@ services:
       - /path/to/your/videos:/media
       - scriptorium-models:/models
     ports:
+      # The status page shows titles and file paths to anyone on your network.
+      # Set HTTP_PASSWORD below, or use "127.0.0.1:8088:8088" for this computer only.
       - "8088:8088"
     environment:
+      # - HTTP_PASSWORD=choose-one
       - COVE_URL=http://cove:5073
       # Only needed if authentication is on. The token's user must be
       # allowed to read files.

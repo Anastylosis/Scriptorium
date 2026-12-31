@@ -55,7 +55,9 @@ The page on port 8088 is open to anyone who can reach it unless you set
 or password, nor one inside a URL), the log and the history of finished scenes
 (also kept in `history.jsonl` in `STATE_DIR`). Its buttons can start a poll,
 pause the worker and queue a failed scene again. `/settings.json`, `/log`, `/json` and
-`/history` give the same to programs.
+`/history` give the same to programs. Without a password the log says so at every
+start, unless `HTTP_HOST` is this computer only (`127.0.0.1`, the default without
+Docker). A container cannot see how its port is published, so it warns there too.
 
 - `HTTP_PASSWORD` covers every page, the JSON and the buttons, using the
   browser's own login prompt; any user name will do. Only `/healthz`, which
@@ -76,8 +78,8 @@ pause the worker and queue a failed scene again. `/settings.json`, `/log`, `/jso
   than 30 seconds to arrive is dropped.
 - Binding is controlled by `HTTP_HOST`. It defaults to `0.0.0.0` because the
   container's port must be reachable from the host to be published at all;
-  restrict exposure with Docker's port mapping rather than by binding wider
-  than you publish.
+  restrict exposure with Docker's port mapping: `127.0.0.1:8088:8088` publishes
+  it to the Docker host only.
 
 ## AI apps
 
