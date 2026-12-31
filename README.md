@@ -11,6 +11,8 @@ file lands beside the video where any player will look for it.
 its own; Stash and Cove are optional sources of requests, not requirements.
 All three are the same worker underneath. *(Formerly stash-subs.)*
 
+**AI-written.** I direct and test it; I'm not a Python developer.
+
 ## What it needs
 
 - **Docker** (images for `linux/amd64` and `linux/arm64`), **or Python 3.12 or
