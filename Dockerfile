@@ -39,6 +39,9 @@ ENV SCRIPTORIUM_VERSION=${VERSION} \
 WORKDIR /app
 COPY scriptorium/ /app/scriptorium/
 COPY scripts/retime.py /app/scripts/retime.py
+# The Python packages bring their own, but for the two in licenses/.
+COPY LICENSE /app/LICENSE
+COPY licenses/ /app/licenses/
 
 VOLUME ["/models"]
 EXPOSE 8088
